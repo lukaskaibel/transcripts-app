@@ -480,6 +480,14 @@ extension AppDatabase {
         }
     }
 
+    /// Drops the lines and markers a recording got after `time`, for a recording cut back to where the meeting ended.
+    public func dropRecording(of meetingId: String, after time: Double) throws {
+        try writer.write { db in
+            try Segment.filter(Column("meetingId") == meetingId && Column("start") >= time).deleteAll(db)
+            try Marker.filter(Column("meetingId") == meetingId && Column("time") > time).deleteAll(db)
+        }
+    }
+
     public func addMarker(_ marker: Marker) throws -> Marker {
         try writer.write { db in
             var marker = marker

@@ -76,6 +76,8 @@ def sync(folders):
         source = data.get("source", "")
         if not any(os.path.realpath(source).startswith(os.path.realpath(folder) + os.sep) for folder in SOURCES):
             continue
+        if not os.path.exists(source):
+            continue  # left from a file that is gone from the code since
         lines = open(source, encoding="utf-8").read().split("\n")
         for item in data.get("tables", {}).get("Localizable", []):
             key = item["key"]

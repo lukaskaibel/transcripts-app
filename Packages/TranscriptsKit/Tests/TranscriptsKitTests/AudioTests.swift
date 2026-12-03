@@ -59,6 +59,74 @@ private func temporaryFolder() throws -> URL {
         #expect(abs(total - 16_000) < 200)
     }
 
+    /// The built-in microphone of a MacBook shows as three single microphones while another app (a call in the
+    /// browser) uses Apple's voice processing: channels without a place in a speaker layout, which Apple's converter
+    /// turned into exact zeros, so a whole call recorded nothing from the user.
+    @Test func resamplerMixesChannelsWithoutSpeakerLayout() throws {
+        let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 3)!
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channelLayout: layout)
+        #expect(format.channelCount == 3)
+        let resampler = try StreamingResampler(from: format)
+        var output: [Float] = []
+        for _ in 0..<10 {
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
+            buffer.frameLength = 4800
+            for channel in 0..<3 {
+                for i in 0..<4800 { buffer.floatChannelData![channel][i] = 0.3 * sin(Float(i) * 0.05) }
+            }
+            output += resampler.convert(buffer)
+        }
+        output += resampler.flush()
+        #expect(abs(output.count - 16_000) < 200)
+        // The same tone in every channel comes out as that tone: about 0.3 / √2.
+        #expect(abs(SpeechAudio.rms(output[1600...]) - 0.212) < 0.02)
+    }
+
+    @Test func theBuiltInMicrophonesAreMadeLouderWithoutClipping() {
+        var samples: [Float] = [0, 0.01, -0.02, 0.2, -0.5]
+        MicrophoneCapture.amplify(&samples, by: 10)
+        // Quiet speech just gets louder.
+        #expect(samples[0] == 0)
+        #expect(abs(samples[1] - 0.1) < 1e-6)
+        #expect(abs(samples[2] + 0.2) < 1e-6)
+        // What would go past full scale bends under it, keeping its sign and order.
+        #expect(samples[3] > 0.9 && samples[3] <= 1)
+        #expect(samples[4] <= -samples[3] && samples[4] >= -1)
+    }
+
+    @Test func aSilentMicrophoneIsRestartedLessOftenEachTime() {
+        #expect(MicrophoneCapture.silentRestartDelay(after: 0) == 3)
+        #expect(MicrophoneCapture.silentRestartDelay(after: 1) == 6)
+        #expect(MicrophoneCapture.silentRestartDelay(after: 9) == 60)
+    }
+
+    @Test func aRecordingFileIsCutInPlace() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cut-test-\(UUID().uuidString).caf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AudioFileWriter(url: url)
+        try writer.write(tone(seconds: 3))
+        writer.close()
+        try AudioFileWriter.cut(url, to: 1.25)
+        #expect(abs(SpeechAudio.duration(of: url) - 1.25) < 0.001)
+        #expect(SpeechAudio.rms(try SpeechAudio.load(url)) > 0.1)
+        // Cutting past the end leaves it as it is.
+        try AudioFileWriter.cut(url, to: 9)
+        #expect(abs(SpeechAudio.duration(of: url) - 1.25) < 0.001)
+    }
+
+    @Test func interleavedChannelsAreMixedToo() throws {
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 2, interleaved: true)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4)!
+        buffer.frameLength = 4
+        // Left 0.4, right 0: the mix is 0.2 throughout.
+        for frame in 0..<4 {
+            buffer.floatChannelData![0][frame * 2] = 0.4
+            buffer.floatChannelData![0][frame * 2 + 1] = 0
+        }
+        let resampler = try StreamingResampler(from: format)
+        #expect(resampler.convert(buffer) == [0.2, 0.2, 0.2, 0.2])
+    }
+
     /// A compressed file of `seconds` of tone with `fraction` of its audio data overwritten from the middle on, as a
     /// video from a meeting app can have a stretch that Core Audio won't decode.
     private func damagedFile(in folder: URL, seconds: Double, fraction: Double) throws -> URL {

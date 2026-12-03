@@ -209,7 +209,7 @@ private struct MenuBarRecorder: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                 Text(problem.text).font(.small).foregroundStyle(Theme.text).lineLimit(2)
                 Spacer(minLength: 4)
-                Button(String(localized: "Beheben …", comment: "menu bar: opens the privacy settings that block the sound")) {
+                Button(String(localized: "Beheben …", comment: "menu bar: opens the system settings that fix the sound (privacy, or the sound input)")) {
                     model.openPrivacySettings(problem.pane)
                     close()
                 }

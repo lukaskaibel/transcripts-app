@@ -140,6 +140,8 @@ public final class AppModel {
     /// meetings that had one.
     @ObservationIgnored var summarizeAfterPass: Set<String> = []
     @ObservationIgnored var liveSummaryTask: Task<Void, Never>?
+    /// Watches the running recording for the meeting being over (see `MeetingEndWatch`).
+    @ObservationIgnored var meetingEndTask: Task<Void, Never>?
     @ObservationIgnored var calendarTimerTask: Task<Void, Never>?
     @ObservationIgnored var cloudSync: CloudSync?
     @ObservationIgnored var syncObservation: AnyDatabaseCancellable?
@@ -507,6 +509,13 @@ public final class AppModel {
     /// Opens the right pane of System Settings › Privacy & Security (on iPhone and iPad: the app's page in Settings).
     public func openPrivacySettings(_ pane: String) {
         #if os(macOS)
+        // A microphone that is allowed and still silent is muted or turned down: the privacy settings can't help with
+        // that, the input in the sound settings can.
+        if pane == "Privacy_Microphone", MicrophoneCapture.permission == .authorized,
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.sound?input") {
+            Platform.open(url)
+            return
+        }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
             Platform.open(url)
         }

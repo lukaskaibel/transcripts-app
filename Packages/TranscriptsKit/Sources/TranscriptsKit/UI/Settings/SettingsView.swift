@@ -137,7 +137,7 @@ struct GeneralSettings: View {
                 #if os(macOS)
                 Toggle("Calls ohne Kalendereintrag erkennen", isOn: $settings.detectCalls)
                     .onChange(of: settings.detectCalls) { model.configureCallDetection() }
-                Text("Meldet sich, wenn Zoom, Teams, Meet im Browser & Co. das Mikrofon benutzen, und wenn der Call vorbei ist, die Aufnahme aber noch läuft.")
+                Text("Meldet sich, wenn Zoom, Teams, Webex, Meet im Browser & Co. das Mikrofon benutzen.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 #endif
@@ -299,11 +299,21 @@ struct RecordingSettings: View {
                     .foregroundStyle(.secondary)
                 #endif
             }
-            #if os(macOS)
             Section("Während der Aufnahme") {
+                #if os(macOS)
                 Toggle("Live-Fenster öffnen", isOn: $settings.openLiveWindow)
+                #endif
+                Toggle("Aufnahme beenden, wenn das Meeting vorbei ist", isOn: $settings.autoStopRecordings)
+                #if os(macOS)
+                Text("Sobald die Call-App weder Mikrofon noch Lautsprecher benutzt, ist der Call vorbei, auch wenn er länger ging als im Kalender. Ohne Call endet die Aufnahme, wenn 10 Minuten niemand etwas sagt. Sie endet dort, wo das Meeting aufgehört hat: Was du danach sagst, kommt nicht hinein.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                #else
+                Text("Sagt 10 Minuten lang niemand etwas, endet die Aufnahme von selbst, dort, wo zuletzt gesprochen wurde.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                #endif
             }
-            #endif
             Section("Speicher") {
                 Picker("Aufnahmen", selection: $settings.audioRetention) {
                     ForEach(AudioRetention.allCases) { Text($0.title).tag($0) }

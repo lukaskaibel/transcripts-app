@@ -9532,6 +9532,137 @@
         }
       }
     },
+    "Aufnahme beenden, wenn das Meeting vorbei ist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme beenden, wenn das Meeting vorbei ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End the recording when the meeting is over"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter l’enregistrement à la fin de la réunion"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar la grabación cuando acabe la reunión"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termina la registrazione quando la riunione è finita"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encerrar a gravação quando a reunião acabar"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opname stoppen als de vergadering voorbij is"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kończ nagrywanie, gdy spotkanie się skończy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершать запись, когда встреча закончилась"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершувати запис, коли зустріч закінчилася"
+          }
+        }
+      }
+    },
+    "Aufnahme beendet: %@" : {
+      "extractionState" : "manual",
+      "comment" : "notification title: the recording ended by itself; the meeting's title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme beendet: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording ended: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrement terminé : %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabación terminada: %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registrazione terminata: %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gravação encerrada: %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opname gestopt: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nagrywanie zakończone: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись завершена: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис завершено: %@"
+          }
+        }
+      }
+    },
     "Aufnahme im Finder zeigen" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11358,7 +11489,7 @@
     },
     "Beheben …" : {
       "extractionState" : "manual",
-      "comment" : "menu bar: opens the privacy settings that block the sound",
+      "comment" : "menu bar: opens the system settings that fix the sound (privacy, or the sound input)",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14022,6 +14153,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sprawdzony poprzednik · ok. 480 MB"
+          }
+        }
+      }
+    },
+    "Der Call in %@ ist vorbei. Was danach gesagt wurde, ist nicht in der Aufnahme." : {
+      "extractionState" : "manual",
+      "comment" : "notification: the recording ended by itself; the call app",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Call in %@ ist vorbei. Was danach gesagt wurde, ist nicht in der Aufnahme."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The call in %@ is over. Anything said afterwards is not in the recording."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’appel dans %@ est terminé. Ce qui a été dit ensuite ne figure pas dans l’enregistrement."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La llamada en %@ ha terminado. Lo que se dijo después no está en la grabación."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chiamata in %@ è finita. Ciò che è stato detto dopo non è nella registrazione."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chamada no %@ terminou. O que foi dito depois não está na gravação."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het gesprek in %@ is voorbij. Wat daarna is gezegd, staat niet in de opname."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa w %@ się skończyła. To, co powiedziano potem, nie trafiło do nagrania."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звонок в %@ закончился. То, что было сказано после, в запись не попало."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дзвінок у %@ завершився. Те, що було сказано після, до запису не потрапило."
           }
         }
       }
@@ -29654,67 +29851,67 @@
         }
       }
     },
-    "Meldet sich, wenn Zoom, Teams, Meet im Browser & Co. das Mikrofon benutzen, und wenn der Call vorbei ist, die Aufnahme aber noch läuft." : {
+    "Meldet sich, wenn Zoom, Teams, Webex, Meet im Browser & Co. das Mikrofon benutzen." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meldet sich, wenn Zoom, Teams, Meet im Browser & Co. das Mikrofon benutzen, und wenn der Call vorbei ist, die Aufnahme aber noch läuft."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сообщает, когда Zoom, Teams, Meet в браузере и т. п. используют микрофон, а также когда звонок закончился, а запись ещё идёт."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avisa cuando Zoom, Teams, Meet en el navegador y similares usan el micrófono, y cuando la llamada ha terminado pero la grabación sigue en curso."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avisa quando Zoom, Teams, Meet no navegador e afins usam o microfone, e quando a chamada termina mas a gravação continua."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ti avvisa quando Zoom, Teams, Meet nel browser e simili usano il microfono, e quando la chiamata è finita ma la registrazione è ancora in corso."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сповіщає, коли Zoom, Teams, Meet у браузері тощо використовують мікрофон, а також коли дзвінок завершився, а запис іще триває."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vous prévient lorsque Zoom, Teams, Meet dans le navigateur, etc. utilisent le micro, et lorsque l’appel est terminé mais que l’enregistrement continue."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geeft een melding wanneer Zoom, Teams, Meet in de browser enz. de microfoon gebruiken, en wanneer het gesprek voorbij is maar de opname nog loopt."
+            "value" : "Meldet sich, wenn Zoom, Teams, Webex, Meet im Browser & Co. das Mikrofon benutzen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lets you know when Zoom, Teams, Meet in a browser, or similar apps use the microphone, and when a call is over but the recording is still running."
+            "value" : "Lets you know when Zoom, Teams, Webex, Meet in a browser, or similar apps use the microphone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous prévient lorsque Zoom, Teams, Webex, Meet dans le navigateur, etc. utilisent le micro."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisa cuando Zoom, Teams, Webex, Meet en el navegador y similares usan el micrófono."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ti avvisa quando Zoom, Teams, Webex, Meet nel browser e simili usano il microfono."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisa quando Zoom, Teams, Webex, Meet no navegador e afins usam o microfone."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geeft een melding wanneer Zoom, Teams, Webex, Meet in de browser enz. de microfoon gebruiken."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Powiadamia, gdy Zoom, Teams, Meet w przeglądarce i inne aplikacje używają mikrofonu, a także gdy rozmowa się skończyła, ale nagrywanie nadal trwa."
+            "value" : "Powiadamia, gdy Zoom, Teams, Webex, Meet w przeglądarce i inne aplikacje używają mikrofonu."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сообщает, когда Zoom, Teams, Webex, Meet в браузере и т. п. используют микрофон."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сповіщає, коли Zoom, Teams, Webex, Meet у браузері тощо використовують мікрофон."
           }
         }
       }
@@ -29845,71 +30042,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brak sygnału z mikrofonu"
-          }
-        }
-      }
-    },
-    "Mikrofon stumm oder ohne Zugriff" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mikrofon stumm oder ohne Zugriff"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Микрофон выключен или нет доступа"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Micrófono silenciado o sin acceso"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microfone silenciado ou sem acesso"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microfono muto o senza accesso"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Мікрофон вимкнено або немає доступу"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Micro coupé ou sans accès"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microfoon gedempt of geen toegang"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microphone muted or not allowed"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mikrofon wyciszony lub bez dostępu"
           }
         }
       }
@@ -35681,6 +35813,71 @@
         }
       }
     },
+    "Sagt 10 Minuten lang niemand etwas, endet die Aufnahme von selbst, dort, wo zuletzt gesprochen wurde." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sagt 10 Minuten lang niemand etwas, endet die Aufnahme von selbst, dort, wo zuletzt gesprochen wurde."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If nobody says anything for 10 minutes, the recording ends by itself, where someone last spoke."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si personne ne parle pendant 10 minutes, l’enregistrement s’arrête de lui-même, là où quelqu’un a parlé pour la dernière fois."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si nadie dice nada durante 10 minutos, la grabación termina sola, donde se habló por última vez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se nessuno parla per 10 minuti, la registrazione termina da sola, nel punto in cui si è parlato l’ultima volta."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ninguém falar nada por 10 minutos, a gravação termina sozinha, no ponto em que alguém falou pela última vez."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zegt 10 minuten lang niemand iets, dan stopt de opname vanzelf, op het punt waar het laatst werd gesproken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeśli nikt nic nie powie przez 10 minut, nagrywanie zakończy się samo, w miejscu, gdzie ktoś mówił ostatni raz."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если 10 минут никто ничего не говорит, запись завершается сама — там, где говорили в последний раз."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо 10 хвилин ніхто нічого не каже, запис завершується сам — там, де говорили востаннє."
+          }
+        }
+      }
+    },
     "Salbei" : {
       "extractionState" : "manual",
       "comment" : "app icon colour",
@@ -36338,6 +36535,72 @@
         }
       }
     },
+    "Seit 10 Minuten hat niemand mehr etwas gesagt. Die Stille am Ende ist nicht in der Aufnahme." : {
+      "extractionState" : "manual",
+      "comment" : "notification: the recording ended by itself",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seit 10 Minuten hat niemand mehr etwas gesagt. Die Stille am Ende ist nicht in der Aufnahme."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody has said anything for 10 minutes. The silence at the end is not in the recording."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne n’a rien dit depuis 10 minutes. Le silence de la fin ne figure pas dans l’enregistrement."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nadie ha dicho nada en 10 minutos. El silencio del final no está en la grabación."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuno ha detto nulla negli ultimi 10 minuti. Il silenzio alla fine non è nella registrazione."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguém disse nada nos últimos 10 minutos. O silêncio do final não está na gravação."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al 10 minuten heeft niemand iets gezegd. De stilte aan het eind staat niet in de opname."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Od 10 minut nikt nic nie powiedział. Cisza na końcu nie trafiła do nagrania."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже 10 минут никто ничего не говорит. Тишина в конце в запись не попала."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже 10 хвилин ніхто нічого не каже. Тиша в кінці до запису не потрапила."
+          }
+        }
+      }
+    },
     "Serie" : {
       "extractionState" : "manual",
       "comment" : "a hidden recurring calendar meeting",
@@ -36991,6 +37254,71 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Так звучить %@"
+          }
+        }
+      }
+    },
+    "Sobald die Call-App weder Mikrofon noch Lautsprecher benutzt, ist der Call vorbei, auch wenn er länger ging als im Kalender. Ohne Call endet die Aufnahme, wenn 10 Minuten niemand etwas sagt. Sie endet dort, wo das Meeting aufgehört hat: Was du danach sagst, kommt nicht hinein." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobald die Call-App weder Mikrofon noch Lautsprecher benutzt, ist der Call vorbei, auch wenn er länger ging als im Kalender. Ohne Call endet die Aufnahme, wenn 10 Minuten niemand etwas sagt. Sie endet dort, wo das Meeting aufgehört hat: Was du danach sagst, kommt nicht hinein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As soon as the call app uses neither the microphone nor the speakers, the call is over, even if it ran longer than the calendar says. Without a call, the recording ends when nobody says anything for 10 minutes. It ends where the meeting stopped: what you say afterwards stays out."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dès que l’app d’appel n’utilise plus ni le micro ni les haut-parleurs, l’appel est terminé, même s’il a duré plus longtemps que prévu dans le calendrier. Sans appel, l’enregistrement s’arrête quand personne ne parle pendant 10 minutes. Il s’arrête là où la réunion a pris fin : ce que vous dites ensuite n’y entre pas."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En cuanto la app de la llamada deja de usar el micrófono y los altavoces, la llamada ha terminado, aunque haya durado más de lo previsto en el calendario. Sin llamada, la grabación termina cuando nadie dice nada durante 10 minutos. Termina donde acabó la reunión: lo que digas después no entra."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appena l’app della chiamata non usa più né il microfono né gli altoparlanti, la chiamata è finita, anche se è durata più del previsto nel calendario. Senza chiamata, la registrazione termina quando nessuno parla per 10 minuti. Termina dove è finita la riunione: quello che dici dopo non ci entra."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assim que o app da chamada não usa mais nem o microfone nem os alto-falantes, a chamada terminou, mesmo que tenha durado mais do que no calendário. Sem chamada, a gravação termina quando ninguém fala nada por 10 minutos. Ela termina onde a reunião acabou: o que você disser depois fica de fora."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zodra de gespreksapp microfoon noch luidsprekers gebruikt, is het gesprek voorbij, ook als het langer duurde dan in de agenda. Zonder gesprek stopt de opname als 10 minuten lang niemand iets zegt. Ze eindigt waar de vergadering ophield: wat je daarna zegt, komt er niet in."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gdy tylko aplikacja do rozmów nie używa już ani mikrofonu, ani głośników, rozmowa jest skończona, nawet jeśli trwała dłużej niż w kalendarzu. Bez rozmowy nagrywanie kończy się, gdy przez 10 minut nikt nic nie mówi. Kończy się tam, gdzie skończyło się spotkanie: to, co powiesz potem, do niego nie trafia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как только приложение для звонков перестаёт использовать и микрофон, и динамики, звонок окончен, даже если он длился дольше, чем в календаре. Без звонка запись завершается, когда 10 минут никто ничего не говорит. Она заканчивается там, где закончилась встреча: то, что вы скажете после, в неё не попадёт."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щойно програма для дзвінків перестає використовувати і мікрофон, і динаміки, дзвінок завершено, навіть якщо він тривав довше, ніж у календарі. Без дзвінка запис завершується, коли 10 хвилин ніхто нічого не каже. Він закінчується там, де закінчилася зустріч: те, що ви скажете після, до нього не потрапить."
           }
         }
       }
@@ -42988,67 +43316,197 @@
         }
       }
     },
-    "Vom Mikrofon kommt nur Stille. Ist es stummgeschaltet? Sonst prüfe unter Datenschutz & Sicherheit → Mikrofon, ob Transcripts erlaubt ist." : {
+    "Vom Mikrofon kommt nur Stille" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vom Mikrofon kommt nur Stille. Ist es stummgeschaltet? Sonst prüfe unter Datenschutz & Sicherheit → Mikrofon, ob Transcripts erlaubt ist."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "С микрофона идёт только тишина. Может быть, звук выключен? Если нет, проверьте в разделе «Конфиденциальность и безопасность» → «Микрофон», разрешён ли доступ для Transcripts."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El micrófono solo capta silencio. ¿Está silenciado? Si no, comprueba en Privacidad y seguridad → Micrófono que Transcripts tenga permiso."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O microfone só capta silêncio. Ele está silenciado? Se não estiver, verifique em Privacidade e Segurança → Microfone se o Transcripts tem permissão."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dal microfono arriva solo silenzio. È disattivato? Altrimenti controlla in Privacy e sicurezza → Microfono che Transcripts sia consentito."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "З мікрофона йде лише тиша. Можливо, звук вимкнено? Якщо ні, перевірте в розділі Приватність і безпека → Мікрофон, чи дозволено доступ для Transcripts."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le micro ne capte que du silence. Est-il coupé ? Sinon, vérifiez sous Confidentialité et sécurité → Micro que Transcripts est autorisé."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Van de microfoon komt alleen stilte. Is hij gedempt? Controleer anders onder Privacy en beveiliging → Microfoon of Transcripts is toegestaan."
+            "value" : "Vom Mikrofon kommt nur Stille"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The microphone is silent. Is it muted? If not, check that Transcripts is allowed under Privacy & Security → Microphone."
+            "value" : "The microphone is silent"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le micro ne capte que du silence"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El micrófono solo capta silencio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dal microfono arriva solo silenzio"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O microfone só capta silêncio"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Van de microfoon komt alleen stilte"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Z mikrofonu dochodzi tylko cisza. Czy jest wyciszony? Jeśli nie, sprawdź w sekcji Prywatność i ochrona → Mikrofon, czy Transcripts ma dostęp."
+            "value" : "Z mikrofonu dochodzi tylko cisza"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С микрофона идёт только тишина"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З мікрофона йде лише тиша"
+          }
+        }
+      }
+    },
+    "Vom Mikrofon kommt nur Stille. Transcripts startet es immer wieder neu. Hält gerade eine andere App das Mikrofon, ein Anruf etwa?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Mikrofon kommt nur Stille. Transcripts startet es immer wieder neu. Hält gerade eine andere App das Mikrofon, ein Anruf etwa?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone is silent. Transcripts keeps restarting it. Is another app holding the microphone, a phone call perhaps?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le micro ne capte que du silence. Transcripts le redémarre sans cesse. Une autre app utilise-t-elle le micro, un appel par exemple ?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El micrófono solo capta silencio. Transcripts lo reinicia una y otra vez. ¿Está otra app usando el micrófono, por ejemplo una llamada?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dal microfono arriva solo silenzio. Transcripts continua a riavviarlo. Un’altra app sta usando il microfono, per esempio una chiamata?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O microfone só capta silêncio. O Transcripts o reinicia sem parar. Outro app está usando o microfone, uma ligação, por exemplo?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Van de microfoon komt alleen stilte. Transcripts start hem steeds opnieuw. Gebruikt een andere app de microfoon, een telefoongesprek bijvoorbeeld?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z mikrofonu dochodzi tylko cisza. Transcripts wciąż uruchamia go od nowa. Czy inna aplikacja używa teraz mikrofonu, na przykład do połączenia?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С микрофона идёт только тишина. Transcripts снова и снова перезапускает его. Может быть, микрофон занят другим приложением, например звонком?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З мікрофона йде лише тиша. Transcripts знову й знову перезапускає його. Можливо, мікрофон зайнятий іншою програмою, наприклад дзвінком?"
+          }
+        }
+      }
+    },
+    "Vom Mikrofon kommt nur Stille. Transcripts startet es immer wieder neu. Ist es in den Systemeinstellungen unter Ton → Eingang stummgeschaltet oder ganz leise?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Mikrofon kommt nur Stille. Transcripts startet es immer wieder neu. Ist es in den Systemeinstellungen unter Ton → Eingang stummgeschaltet oder ganz leise?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone is silent. Transcripts keeps restarting it. Is it muted or turned all the way down in System Settings under Sound → Input?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le micro ne capte que du silence. Transcripts le redémarre sans cesse. Est-il coupé ou réglé au minimum dans Réglages Système, sous Son → Entrée ?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El micrófono solo capta silencio. Transcripts lo reinicia una y otra vez. ¿Está silenciado o muy bajo en Ajustes del Sistema, en Sonido → Entrada?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dal microfono arriva solo silenzio. Transcripts continua a riavviarlo. È disattivato o al minimo in Impostazioni di Sistema, in Suono → Ingresso?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O microfone só capta silêncio. O Transcripts o reinicia sem parar. Ele está silenciado ou no mínimo nos Ajustes do Sistema, em Som → Entrada?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Van de microfoon komt alleen stilte. Transcripts start hem steeds opnieuw. Is hij in Systeeminstellingen onder Geluid → Invoer gedempt of heel zacht gezet?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z mikrofonu dochodzi tylko cisza. Transcripts wciąż uruchamia go od nowa. Czy w Ustawieniach systemowych w sekcji Dźwięk → Wejście jest wyciszony lub bardzo cichy?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С микрофона идёт только тишина. Transcripts снова и снова перезапускает его. Может быть, он выключен или звук почти на нуле в Системных настройках, в разделе «Звук» → «Вход»?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З мікрофона йде лише тиша. Transcripts знову й знову перезапускає його. Можливо, його вимкнено або звук майже на нулі в Параметрах системи, у розділі «Звук» → «Вхід»?"
           }
         }
       }
@@ -43574,7 +44032,8 @@
             "value" : "Продовжити запис"
           }
         }
-      }
+      },
+      "comment" : "button: record a meeting further, on from where its recording ended"
     },
     "Weiter aufnehmen (⇧⌘R): die Aufnahme geht nach dem Ende weiter" : {
       "extractionState" : "manual",

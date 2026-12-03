@@ -9,6 +9,8 @@ public enum NotificationAction: Equatable, Sendable {
     /// "Nicht mein Meeting" on a reminder: hide the series.
     case notMine(eventId: String, title: String)
     case stopRecording
+    /// "Weiter aufnehmen" after a recording ended by itself.
+    case resumeRecording(meetingId: String)
     case open
 }
 
@@ -20,11 +22,13 @@ public final class NotificationService: NSObject, UNUserNotificationCenterDelega
     nonisolated static let meetingCategory = "MEETING_START"
     nonisolated static let detectedCategory = "MEETING_DETECTED"
     nonisolated static let endedCategory = "MEETING_ENDED"
+    nonisolated static let stoppedCategory = "RECORDING_STOPPED"
     nonisolated static let recordAction = "RECORD"
     nonisolated static let laterAction = "LATER"
     nonisolated static let ignoreAction = "IGNORE"
     nonisolated static let notMineAction = "NOT_MINE"
     nonisolated static let stopAction = "STOP"
+    nonisolated static let resumeAction = "RESUME"
     nonisolated static let reminderPrefix = "reminder-"
 
     public var onAction: ((NotificationAction) -> Void)?
@@ -42,10 +46,12 @@ public final class NotificationService: NSObject, UNUserNotificationCenterDelega
         let notMine = UNNotificationAction(identifier: Self.notMineAction, title: String(localized: "Nicht mein Meeting", comment: "notification button: this calendar meeting isn't the user's, don't remind again"), options: [])
         let ignore = UNNotificationAction(identifier: Self.ignoreAction, title: String(localized: "Ignorieren", comment: "notification button: ignore the detected meeting"), options: [.destructive])
         let stop = UNNotificationAction(identifier: Self.stopAction, title: String(localized: "Aufnahme beenden"), options: [])
+        let resume = UNNotificationAction(identifier: Self.resumeAction, title: String(localized: "Weiter aufnehmen", comment: "button: record a meeting further, on from where its recording ended"), options: [])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.meetingCategory, actions: [record, later, notMine], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.detectedCategory, actions: [record, ignore], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.endedCategory, actions: [stop], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.stoppedCategory, actions: [resume], intentIdentifiers: []),
         ])
     }
 
@@ -120,6 +126,21 @@ public final class NotificationService: NSObject, UNUserNotificationCenterDelega
         try? await center.add(UNNotificationRequest(identifier: "ended-\(UUID().uuidString)", content: content, trigger: nil))
     }
 
+    /// The recording ended by itself where the meeting did; "Weiter aufnehmen" records further, should it go on.
+    public func notifyRecordingStopped(meetingId: String, title: String, reason: AutoStopReason) async {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Aufnahme beendet: \(title)", comment: "notification title: the recording ended by itself; the meeting's title")
+        content.body = switch reason {
+        case .callEnded(let app): String(localized: "Der Call in \(app) ist vorbei. Was danach gesagt wurde, ist nicht in der Aufnahme.", comment: "notification: the recording ended by itself; the call app")
+        case .silence: String(localized: "Seit 10 Minuten hat niemand mehr etwas gesagt. Die Stille am Ende ist nicht in der Aufnahme.", comment: "notification: the recording ended by itself")
+        }
+        content.categoryIdentifier = Self.stoppedCategory
+        content.sound = .default
+        content.userInfo = ["meetingId": meetingId]
+        try? await center.add(UNNotificationRequest(identifier: "stopped-\(meetingId)", content: content, trigger: nil))
+    }
+
     public func notify(title: String, body: String) async {
         guard let center else { return }
         let content = UNMutableNotificationContent()
@@ -150,6 +171,8 @@ public final class NotificationService: NSObject, UNUserNotificationCenterDelega
             action = eventId.map { .notMine(eventId: $0, title: title) }
         case Self.stopAction:
             action = .stopRecording
+        case Self.resumeAction:
+            action = (info["meetingId"] as? String).map { .resumeRecording(meetingId: $0) }
         case Self.ignoreAction, UNNotificationDismissActionIdentifier:
             action = nil
         default:

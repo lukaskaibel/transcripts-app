@@ -20,8 +20,18 @@ public final class MicrophoneCapture: AudioSource, @unchecked Sendable {
     #endif
     private var running = false
     private let lastDelivery = OSAllocatedUnfairLock(initialState: Date.distantPast)
+    /// When a sample last wasn't exactly zero.
+    private let lastSound = OSAllocatedUnfairLock(initialState: Date.distantPast)
     private var watchdog: Timer?
     private var lastRestart = Date.distantPast
+    /// Restarts in a row because only exact zeros came, for waiting longer each time.
+    private var silentRestarts = 0
+
+    /// How much louder the built-in microphone's single microphones are made. While another app uses Apple's voice
+    /// processing (a call in the browser), macOS hands every other app the built-in microphone's three microphones
+    /// as they are, without the processing that usually makes them louder: about 20 dB quieter, measured on a
+    /// MacBook Pro with a voice from its speakers.
+    static let builtInArrayGain: Float = 10
 
     public init() {}
 
@@ -47,14 +57,48 @@ public final class MicrophoneCapture: AudioSource, @unchecked Sendable {
         running = true
         observeConfigurationChanges()
         // An engine can stop delivering without a word (a reconfiguration that didn't finish, a device that
-        // went away): start it again rather than record nothing.
+        // went away), or deliver nothing but exact zeros, which no microphone in a room hears: start it again rather
+        // than record nothing.
         watchdog = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self, self.running else { return }
-            let quietFor = Date().timeIntervalSince(self.lastDelivery.withLock { $0 })
-            if quietFor > 2, Date().timeIntervalSince(self.lastRestart) > 3 {
-                Log.audio.error("The microphone delivered nothing for \(quietFor, format: .fixed(precision: 1)) s; restarting it")
-                self.restart()
+            self?.checkDelivery()
+        }
+    }
+
+    private func checkDelivery() {
+        guard running else { return }
+        let now = Date()
+        let sinceRestart = now.timeIntervalSince(lastRestart)
+        let quietFor = now.timeIntervalSince(lastDelivery.withLock { $0 })
+        let silentFor = now.timeIntervalSince(lastSound.withLock { $0 })
+        if silentFor < 1 { silentRestarts = 0 }
+        if quietFor > 2, sinceRestart > 3 {
+            Log.audio.error("The microphone delivered nothing for \(quietFor, format: .fixed(precision: 1)) s; restarting it")
+            restart()
+        } else if silentFor > Self.silentRestartDelay(after: silentRestarts), sinceRestart > 3 {
+            silentRestarts += 1
+            Log.audio.error("The microphone delivered only zeros for \(silentFor, format: .fixed(precision: 1)) s; restarting it (\(self.silentRestarts))")
+            restart()
+        }
+    }
+
+    /// How long only zeros may come before starting the microphone again: 3 s, then longer each time, at most a
+    /// minute, for a microphone that is really muted.
+    static func silentRestartDelay(after restarts: Int) -> TimeInterval {
+        min(60, 3 * pow(2, Double(min(restarts, 5))))
+    }
+
+    /// Makes samples louder, bending what would go past full scale smoothly under it instead of clipping it.
+    static func amplify(_ samples: inout [Float], by gain: Float) {
+        let knee: Float = 0.7
+        for index in samples.indices {
+            let value = samples[index] * gain
+            let magnitude = abs(value)
+            guard magnitude > knee else {
+                samples[index] = value
+                continue
             }
+            let bent = knee + (1 - knee) * tanh((magnitude - knee) / (1 - knee))
+            samples[index] = value < 0 ? -bent : bent
         }
     }
 
@@ -124,11 +168,23 @@ public final class MicrophoneCapture: AudioSource, @unchecked Sendable {
         guard format.sampleRate > 0, format.channelCount > 0 else { throw AudioError.noInputDevice }
         let resampler = try StreamingResampler(from: format)
         self.resampler = resampler
+        #if os(macOS)
+        // The built-in microphone has one channel, unless macOS hands out its single microphones (see above).
+        let device = deviceUID.flatMap(CoreAudioHelpers.device(withUID:)) ?? CoreAudioHelpers.defaultInputDevice
+        let gain: Float = format.channelCount > 1 && CoreAudioHelpers.isBuiltIn(device) ? Self.builtInArrayGain : 1
+        #else
+        let gain: Float = 1
+        #endif
+        Log.audio.info("Microphone: \(format.channelCount) channels at \(format.sampleRate, format: .fixed(precision: 0)) Hz, gain \(gain, format: .fixed(precision: 0))")
         lastDelivery.withLock { $0 = Date() }
+        lastSound.withLock { $0 = Date() }
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
             guard let self else { return }
-            self.lastDelivery.withLock { $0 = Date() }
-            let samples = resampler.convert(buffer)
+            let now = Date()
+            self.lastDelivery.withLock { $0 = now }
+            var samples = resampler.convert(buffer)
+            if gain != 1 { Self.amplify(&samples, by: gain) }
+            if samples.contains(where: { $0 != 0 }) { self.lastSound.withLock { $0 = now } }
             if !samples.isEmpty { self.onSamples?(samples) }
         }
         engine.prepare()

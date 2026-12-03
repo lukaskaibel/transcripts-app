@@ -66,6 +66,11 @@ enum CoreAudioHelpers {
         array(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices, of: AudioDeviceID.self)
     }
 
+    /// Built into the Mac, like the MacBook's own microphone.
+    static func isBuiltIn(_ device: AudioDeviceID) -> Bool {
+        value(device, kAudioDevicePropertyTransportType, default: UInt32(0)) == kAudioDeviceTransportTypeBuiltIn
+    }
+
     static func hasInput(_ device: AudioDeviceID) -> Bool {
         var address = address(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput)
         var size: UInt32 = 0

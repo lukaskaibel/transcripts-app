@@ -164,9 +164,11 @@ Summaries use Anthropic, OpenAI or Google (Ollama runs on the Mac only).
   conversation ("Thomas, does that work for you?", "this is Paula") and the calendar's invitees become suggestions you
   accept with one click.
 - **Knows your calendar.** Meetings are named after the event and know who was invited. When a meeting starts you get
-  a notification with a *Record* button. Calls without a calendar event are noticed too, and you're reminded to stop
-  when the call is over. Events of shared calendars that you aren't invited to stay out, and *Not my meeting* hides
-  any other series or a whole calendar.
+  a notification with a *Record* button. Calls without a calendar event are noticed too. Events of shared calendars
+  that you aren't invited to stay out, and *Not my meeting* hides any other series or a whole calendar.
+- **Stops when the meeting does.** When the call app hangs up, the recording ends by itself and is cut back to that
+  moment, however long the meeting ran past the calendar, so what you say in the room afterwards stays out. Being
+  muted doesn't end it. A meeting without a call ends after ten minutes in which nobody said a word.
 - **Summarises, if you want.** An overview, decisions, action items, open questions and the topics in detail, from
   Anthropic, OpenAI, Google or a local model in Ollama, automatically after each meeting or on request, plus an
   optional live summary while recording. In the meeting's language or one you choose. API keys stay in the Keychain.
