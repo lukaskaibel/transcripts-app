@@ -103,11 +103,14 @@ public final class AppModel {
     public enum ToastAction: Equatable, Sendable {
         case nameVoices(meetingId: String)
         case unhide(HiddenCalendarItem)
+        /// Records further a meeting whose recording ended by itself.
+        case resumeRecording(meetingId: String)
 
         public var title: String {
             switch self {
             case .nameVoices: String(localized: "Stimmen benennen …", comment: "button: name the voices of a meeting one after another")
             case .unhide: String(localized: "Rückgängig")
+            case .resumeRecording: String(localized: "Weiter aufnehmen", comment: "button: record a meeting further, on from where its recording ended")
             }
         }
     }
@@ -350,9 +353,11 @@ public final class AppModel {
         windowRequestCount += 1
     }
 
-    public func showToast(_ title: String, _ message: String = "", isError: Bool = false, action: ToastAction? = nil) {
+    /// Shows a message in the app's window for a few seconds, or, with `stays`, until it is closed.
+    public func showToast(_ title: String, _ message: String = "", isError: Bool = false, action: ToastAction? = nil, stays: Bool = false) {
         let toast = Toast(title: title, message: message, isError: isError, action: action)
         toasts.append(toast)
+        guard !stays else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(isError || action != nil ? 10 : 4))
             self?.dismissToast(toast.id)
@@ -367,6 +372,8 @@ public final class AppModel {
             overlay = .naming(meetingId: meetingId)
         case .unhide(let item):
             unhide(item)
+        case .resumeRecording(let meetingId):
+            Task { await resumeRecording(meetingId) }
         }
     }
 

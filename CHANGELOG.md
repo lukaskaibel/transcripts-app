@@ -65,13 +65,14 @@ All notable changes to this project are recorded here. The format follows
 - **Copy the whole transcript.** *Copy* above a meeting's transcript (also ⌥⌘C and *Copy Transcript* in the meeting's
   menus) puts the transcript on the clipboard as Markdown, one paragraph per speaker turn with the name and the time.
 - **A recording ends with the meeting.** On the Mac the app watches the call app that held the microphone during the
-  recording (Zoom, Teams, Webex, Meet in Zen, Firefox, Chrome, Safari, Arc, …): once it has neither used the
-  microphone nor played sound for half a minute, the call is over, however long it ran past the calendar, and the
-  recording stops and is cut back to the moment the call ended. Being muted doesn't count, since the call still plays,
-  and neither does a waiting room before the call has begun. What you say in the room after hanging up isn't recorded
-  into the meeting. A meeting without a call, on the Mac or the iPhone, ends after ten minutes in which nobody said a
-  word, cut back to the last words. A notification says why the recording ended and offers *Continue Recording*.
-  Settings › Recording › *End the recording when the meeting is over*, on by default.
+  recording (Zoom, Teams, Webex, Meet in Zen, Firefox, Chrome, Safari, Arc, …): once it has neither used the microphone
+  nor played sound for half a minute, the call is over, however long it ran past the calendar, and the recording stops
+  and is cut back to the moment the call ended. Being muted doesn't count, since the call still plays, and neither does
+  a waiting room before the call has begun. What you say in the room after hanging up isn't recorded into the meeting. A
+  meeting without a call, on the Mac or the iPhone, ends after ten minutes in which nobody said a word, cut back to the
+  last words. A notification says why the recording ended and offers *Continue Recording*; the same message waits in the
+  app's window until you close it, should a Focus hold the notification back. Settings › Recording › *End the recording
+  when the meeting is over*, on by default.
 
 ### Changed
 

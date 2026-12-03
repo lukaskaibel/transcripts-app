@@ -6,6 +6,19 @@ public enum AutoStopReason: Equatable, Sendable {
     case callEnded(appName: String)
     /// Nobody said a word for a long time.
     case silence
+
+    /// What the notification and the app's message say about it.
+    public var message: String {
+        switch self {
+        case .callEnded(let app): String(localized: "Der Call in \(app) ist vorbei. Was danach gesagt wurde, ist nicht in der Aufnahme.", comment: "notification: the recording ended by itself; the call app")
+        case .silence: String(localized: "Seit 10 Minuten hat niemand mehr etwas gesagt. Die Stille am Ende ist nicht in der Aufnahme.", comment: "notification: the recording ended by itself")
+        }
+    }
+
+    /// The headline over `message`.
+    public static func title(meeting: String) -> String {
+        String(localized: "Aufnahme beendet: \(meeting)", comment: "notification title: the recording ended by itself; the meeting's title")
+    }
 }
 
 /// Watches a running recording for the meeting being over, and says where in the recording it ended.

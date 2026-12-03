@@ -130,11 +130,8 @@ public final class NotificationService: NSObject, UNUserNotificationCenterDelega
     public func notifyRecordingStopped(meetingId: String, title: String, reason: AutoStopReason) async {
         guard let center else { return }
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "Aufnahme beendet: \(title)", comment: "notification title: the recording ended by itself; the meeting's title")
-        content.body = switch reason {
-        case .callEnded(let app): String(localized: "Der Call in \(app) ist vorbei. Was danach gesagt wurde, ist nicht in der Aufnahme.", comment: "notification: the recording ended by itself; the call app")
-        case .silence: String(localized: "Seit 10 Minuten hat niemand mehr etwas gesagt. Die Stille am Ende ist nicht in der Aufnahme.", comment: "notification: the recording ended by itself")
-        }
+        content.title = AutoStopReason.title(meeting: title)
+        content.body = reason.message
         content.categoryIdentifier = Self.stoppedCategory
         content.sound = .default
         content.userInfo = ["meetingId": meetingId]

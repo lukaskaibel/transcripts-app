@@ -424,19 +424,21 @@ case "mic":
     let lock = NSLock()
     var count = 0, zeros = 0, sum: Double = 0
     capture.onSamples = { samples in
-        lock.lock(); defer { lock.unlock() }
-        count += samples.count
-        zeros += samples.reduce(0) { $0 + ($1 == 0 ? 1 : 0) }
-        sum += samples.reduce(0) { $0 + Double($1 * $1) }
+        lock.withLock {
+            count += samples.count
+            zeros += samples.reduce(0) { $0 + ($1 == 0 ? 1 : 0) }
+            sum += samples.reduce(0) { $0 + Double($1 * $1) }
+        }
     }
     try capture.start()
     for second in 1...(args["seconds"].flatMap(Int.init) ?? 10) {
         try await Task.sleep(for: .seconds(1))
-        lock.lock()
-        let rms = count > 0 ? (sum / Double(count)).squareRoot() : 0
-        print(String(format: "%3d s: %6d samples, %5.1f %% exact zeros, %6.1f dBFS", second, count, count > 0 ? Double(zeros) / Double(count) * 100 : 0, 20 * log10(max(rms, 1e-9))))
-        count = 0; zeros = 0; sum = 0
-        lock.unlock()
+        let line = lock.withLock {
+            let rms = count > 0 ? (sum / Double(count)).squareRoot() : 0
+            defer { count = 0; zeros = 0; sum = 0 }
+            return String(format: "%3d s: %6d samples, %5.1f %% exact zeros, %6.1f dBFS", second, count, count > 0 ? Double(zeros) / Double(count) * 100 : 0, 20 * log10(max(rms, 1e-9)))
+        }
+        print(line)
     }
     capture.stop()
 

@@ -221,7 +221,11 @@ extension AppModel {
                     // would run cancelled.
                     self.meetingEndTask = nil
                     await self.stopRecording(cuttingAt: ending.time)
+                    // Said twice, so it can't go by unnoticed: as a notification, which a Focus may hold back or
+                    // which slides away, and in the app's window until it is closed.
                     await self.notifications.notifyRecordingStopped(meetingId: session.meetingId, title: session.title, reason: ending.reason)
+                    self.showToast(AutoStopReason.title(meeting: session.title), ending.reason.message,
+                                   action: .resumeRecording(meetingId: session.meetingId), stays: true)
                     return
                 }
                 if !asked, case .callEnded(let app) = ending.reason {
