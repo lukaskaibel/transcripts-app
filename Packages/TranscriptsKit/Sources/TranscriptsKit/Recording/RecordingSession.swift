@@ -67,21 +67,27 @@ public struct LiveVoice: Equatable, Sendable {
 
 /// Something wrong with the microphone during a recording.
 public enum MicrophoneProblem: Equatable, Sendable {
-    /// Samples arrive, but every one is exactly zero: macOS hands out silence, usually for lack of permission.
+    /// Samples arrive, but every one is exactly zero: the microphone is muted, or macOS hands out silence. The
+    /// capture starts itself again meanwhile (see `MicrophoneCapture`).
     case silent
     /// Nothing arrives at all, not even after restarting the capture.
     case noSignal
 
     public var message: String {
         switch self {
-        case .silent: String(localized: "Vom Mikrofon kommt nur Stille. Ist es stummgeschaltet? Sonst prüfe unter Datenschutz & Sicherheit → Mikrofon, ob Transcripts erlaubt ist.")
+        case .silent:
+            #if os(macOS)
+            String(localized: "Vom Mikrofon kommt nur Stille. Transcripts startet es immer wieder neu. Ist es in den Systemeinstellungen unter Ton → Eingang stummgeschaltet oder ganz leise?")
+            #else
+            String(localized: "Vom Mikrofon kommt nur Stille. Transcripts startet es immer wieder neu. Hält gerade eine andere App das Mikrofon, ein Anruf etwa?")
+            #endif
         case .noSignal: String(localized: "Das Mikrofon liefert nichts. Prüfe das Eingabegerät in den Einstellungen unter Aufnahme.")
         }
     }
 
     public var shortMessage: String {
         switch self {
-        case .silent: String(localized: "Mikrofon stumm oder ohne Zugriff")
+        case .silent: String(localized: "Vom Mikrofon kommt nur Stille")
         case .noSignal: String(localized: "Mikrofon liefert nichts")
         }
     }
@@ -320,8 +326,16 @@ public final class RecordingSession {
         state = .recording
     }
 
-    /// Stops capturing and waits until every sample is in the files and the live transcript.
-    public func stop() async {
+    /// Where the last words heard ended, in the meeting's time: now, while someone is speaking; nil before anyone spoke.
+    public var lastSpeechTime: TimeInterval? {
+        if !partials.isEmpty { return elapsed }
+        return lines.map(\.end).max()
+    }
+
+    /// Stops capturing and waits until every sample is in the files and the live transcript. `end` cuts the recording
+    /// back to that time of the meeting (when the meeting was over before the recording): the audio after it, and what
+    /// the live transcript heard there, are dropped.
+    public func stop(cuttingAt end: TimeInterval? = nil) async {
         guard state == .recording || state == .paused else { return }
         state = .stopping
         timer?.cancel()
@@ -333,6 +347,21 @@ public final class RecordingSession {
         // Played-back files run faster than the clock; the files themselves know their length.
         let written = Channel.allCases.compactMap { AppPaths.existingAudio(for: meetingId, channel: $0) }.map(SpeechAudio.duration).max() ?? 0
         elapsed = max(clock.elapsed, written)
+        if let end, end < elapsed {
+            // Never into what was recorded before, when this recording went on from an earlier part.
+            let end = max(end, offset)
+            let files = Channel.allCases.map { AppPaths.rawFile(for: meetingId, channel: $0) }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
+            await Task.detached(priority: .userInitiated) {
+                for file in files {
+                    do { try AudioFileWriter.cut(file, to: end) } catch { Log.audio.error("Cutting the recording failed: \(error.localizedDescription)") }
+                }
+            }.value
+            try? database.dropRecording(of: meetingId, after: end)
+            lines.removeAll { $0.start >= end }
+            markers.removeAll { $0.time > end }
+            elapsed = end
+        }
         let duration = elapsed
         try? database.update(meetingId: meetingId) { meeting in
             meeting.duration = duration
@@ -435,13 +464,14 @@ public final class RecordingSession {
     private var lastMicrophoneSignal = Date()
     private var microphoneZerosSince: Date?
 
-    /// Silence for a few seconds is a pause in talking; exact zeros, or nothing at all, is a broken microphone.
+    /// Silence for a few seconds is a pause in talking; exact zeros, or nothing at all, is a broken microphone. Zeros
+    /// only count after a while: the capture starts itself again after 3 s of them, which usually helps.
     private func checkMicrophone() {
         guard state == .recording else { return }
         let now = Date()
         if now.timeIntervalSince(lastMicrophoneSignal) > 5 {
             microphoneProblem = .noSignal
-        } else if let since = microphoneZerosSince, now.timeIntervalSince(since) > 4 {
+        } else if let since = microphoneZerosSince, now.timeIntervalSince(since) > 8 {
             microphoneProblem = .silent
         } else {
             microphoneProblem = nil

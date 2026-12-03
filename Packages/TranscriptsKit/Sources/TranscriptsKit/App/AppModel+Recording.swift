@@ -162,18 +162,27 @@ extension AppModel {
         request(.live)
         #endif
         startLiveSummary()
+        watchForMeetingEnd(session)
         Task { await rescheduleReminders() }
     }
 
     /// Stops the recording and hands it to the full transcription pass.
     public func stopRecording() async {
+        await stopRecording(cuttingAt: nil)
+    }
+
+    /// Stops the recording, cut back to `end` (the meeting's time) where given, and hands it to the full transcription
+    /// pass.
+    func stopRecording(cuttingAt end: TimeInterval?) async {
         if isDemo, demoRecordingFile == nil, recording != nil {
             stopDemoRecording()
             showToast(String(localized: "Demo"), String(localized: "Im Demo-Modus wird nicht aufgenommen."))
             return
         }
         guard let session = recording, session.state == .recording || session.state == .paused else { return }
-        await session.stop()
+        meetingEndTask?.cancel()
+        meetingEndTask = nil
+        await session.stop(cuttingAt: end)
         recording = nil
         if session.systemAudioHeard { settings.callAudioWorked = true }
         liveSummaryTask?.cancel()
@@ -183,6 +192,57 @@ extension AppModel {
         enqueueProcessing(session.meetingId)
         select(session.meetingId)
         Task { await rescheduleReminders() }
+    }
+
+    // MARK: The end of the meeting
+
+    /// Every two seconds, while `session` records: is the meeting over? Then the recording ends where the meeting did
+    /// (or, with that turned off, a notification asks). A paused recording is the user's to end; after a pause, the
+    /// watch starts over.
+    private func watchForMeetingEnd(_ session: RecordingSession) {
+        meetingEndTask?.cancel()
+        meetingEndTask = Task { [weak self] in
+            var watch = MeetingEndWatch(startTime: session.offset)
+            var asked = false
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, self.recording === session else { return }
+                guard session.state == .recording else {
+                    if session.state == .paused { watch = MeetingEndWatch(startTime: session.elapsed) }
+                    continue
+                }
+                // Without the speech recognition running, no words are heard: that is no silence.
+                let lastSpeech = self.engineState == .ready ? session.lastSpeechTime : session.elapsed
+                guard let ending = watch.update(processes: Self.audioProcesses(), ownPid: ProcessInfo.processInfo.processIdentifier,
+                                                now: Date(), time: session.elapsed, lastSpeech: lastSpeech) else { continue }
+                if self.settings.autoStopRecordings {
+                    Log.app.info("The meeting ended at \(ending.time, format: .fixed(precision: 0)) s (\(String(describing: ending.reason))); stopping the recording at \(session.elapsed, format: .fixed(precision: 0)) s")
+                    // Stopping cancels the watch; this one must not be, or the stop (which waits for the last words)
+                    // would run cancelled.
+                    self.meetingEndTask = nil
+                    await self.stopRecording(cuttingAt: ending.time)
+                    // Said twice, so it can't go by unnoticed: as a notification, which a Focus may hold back or
+                    // which slides away, and in the app's window until it is closed.
+                    await self.notifications.notifyRecordingStopped(meetingId: session.meetingId, title: session.title, reason: ending.reason)
+                    self.showToast(AutoStopReason.title(meeting: session.title), ending.reason.message,
+                                   action: .resumeRecording(meetingId: session.meetingId), stays: true)
+                    return
+                }
+                if !asked, case .callEnded(let app) = ending.reason {
+                    asked = true
+                    await self.notifications.notifyCallEnded(appName: app)
+                }
+            }
+        }
+    }
+
+    /// The processes using audio, as the watch needs them; none on iPhone and iPad, which can't see other apps.
+    private static func audioProcesses() -> [MeetingEndWatch.Process] {
+        #if os(macOS)
+        AudioSystem.processes().map { MeetingEndWatch.Process(pid: $0.pid, bundleID: $0.bundleID, isRunningInput: $0.isRunningInput, isRunningOutput: $0.isRunningOutput) }
+        #else
+        []
+        #endif
     }
 
     public func togglePause() {

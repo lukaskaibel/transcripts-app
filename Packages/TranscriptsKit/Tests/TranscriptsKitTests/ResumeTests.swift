@@ -128,6 +128,34 @@ extension AudioArchiverTests {
         }
     }
 
+    /// A recording that ended by itself after the call: cut back to where the call ended, so what was said in the room
+    /// afterwards is in neither the files nor the transcript.
+    @MainActor @Test func aRecordingIsCutBackToWhereTheMeetingEnded() async throws {
+        try await withFolder { root in
+            let database = try AppDatabase.inMemory()
+            let meeting = Meeting(title: "Call", status: .recording, origin: .recording)
+            try database.save(meeting)
+            let microphone = try source(root, seconds: 4)
+            let system = try source(root, seconds: 4)
+            let session = RecordingSession(meeting: meeting, database: database, engine: SpeechEngine(), configuration: .init(),
+                                           sources: [.microphone: microphone, .system: system])
+            try await played([microphone, system], by: session)
+            session.handle(.final(channel: .system, start: 0.5, end: 1.5, text: "Tschüss zusammen!", speaker: nil, embedding: nil, voice: nil))
+            session.handle(.final(channel: .microphone, start: 2.6, end: 3.4, text: "Was danach im Raum gesagt wurde.", speaker: nil, embedding: nil, voice: nil))
+            #expect(session.lastSpeechTime == 3.4)
+
+            await session.stop(cuttingAt: 2)
+
+            for channel in Channel.allCases {
+                #expect(abs(SpeechAudio.duration(of: AppPaths.rawFile(for: meeting.id, channel: channel)) - 2) < 0.01)
+            }
+            let detail = try #require(try database.detail(of: meeting.id))
+            #expect(detail.segments.map(\.text) == ["Tschüss zusammen!"])
+            #expect(detail.meeting.duration == 2)
+            #expect(detail.meeting.status == .processing)
+        }
+    }
+
     @MainActor @Test func resumingBeforeThePassUsesTheRecordingFiles() async throws {
         try await withFolder { root in
             let database = try AppDatabase.inMemory()

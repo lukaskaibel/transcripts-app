@@ -416,6 +416,32 @@ case "summarize":
     print("Open questions: \(outcome.openQuestions)")
     print("Speaker names: \(outcome.speakerNames.map { "\($0.speakerLabel) → \($0.name) (\($0.evidence))" })")
 
+case "mic":
+    // mic [--seconds 10] [--device <uid>]: what the app's microphone capture delivers, second by second, without
+    // keeping any of it. Exact zeros mean the Mac hands out silence; see MicrophoneCapture.
+    let capture = MicrophoneCapture()
+    capture.deviceUID = args["device"]
+    let lock = NSLock()
+    var count = 0, zeros = 0, sum: Double = 0
+    capture.onSamples = { samples in
+        lock.withLock {
+            count += samples.count
+            zeros += samples.reduce(0) { $0 + ($1 == 0 ? 1 : 0) }
+            sum += samples.reduce(0) { $0 + Double($1 * $1) }
+        }
+    }
+    try capture.start()
+    for second in 1...(args["seconds"].flatMap(Int.init) ?? 10) {
+        try await Task.sleep(for: .seconds(1))
+        let line = lock.withLock {
+            let rms = count > 0 ? (sum / Double(count)).squareRoot() : 0
+            defer { count = 0; zeros = 0; sum = 0 }
+            return String(format: "%3d s: %6d samples, %5.1f %% exact zeros, %6.1f dBFS", second, count, count > 0 ? Double(zeros) / Double(count) * 100 : 0, 20 * log10(max(rms, 1e-9)))
+        }
+        print(line)
+    }
+    capture.stop()
+
 case "maintain":
     // maintain --root <dir>: what the app does once after this update, on a copy of its folder: repairs call
     // tracks recorded at the wrong rate (and processes those meetings again), fits every meeting's lines to their

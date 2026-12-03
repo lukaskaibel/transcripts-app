@@ -65,27 +65,63 @@ public final class StreamingResampler {
     private let converter: AVAudioConverter
     private let inputFormat: AVAudioFormat
     private let passthrough: Bool
+    /// Float channels mixed to one here, before the converter: the format it gets then.
+    private let mixedFormat: AVAudioFormat?
 
     public init(from inputFormat: AVAudioFormat) throws {
         self.inputFormat = inputFormat
-        guard let converter = AVAudioConverter(from: inputFormat, to: SpeechAudio.format) else {
+        // Apple's converter only mixes channels down that have a place in a speaker layout. Channels without one, like
+        // the three single microphones a MacBook's built-in microphone shows as while another app (a call in the
+        // browser) uses Apple's voice processing, it can't mix, and it hands out silence instead: so they are mixed
+        // here, every channel the same.
+        mixedFormat = inputFormat.channelCount > 1 && inputFormat.commonFormat == .pcmFormatFloat32
+            ? AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: inputFormat.sampleRate, channels: 1, interleaved: false)
+            : nil
+        let source = mixedFormat ?? inputFormat
+        guard let converter = AVAudioConverter(from: source, to: SpeechAudio.format) else {
             throw AudioError.unsupportedFormat(inputFormat.description)
         }
         converter.downmix = true
         converter.sampleRateConverterQuality = AVAudioQuality.high.rawValue
         self.converter = converter
-        passthrough = inputFormat.sampleRate == SpeechAudio.sampleRate
-            && inputFormat.channelCount == 1
-            && inputFormat.commonFormat == .pcmFormatFloat32
+        passthrough = source.sampleRate == SpeechAudio.sampleRate
+            && source.channelCount == 1
+            && source.commonFormat == .pcmFormatFloat32
+    }
+
+    /// The channels of `buffer` as one, each counting the same.
+    static func mixed(_ buffer: AVAudioPCMBuffer, into format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let frames = Int(buffer.frameLength), channels = Int(buffer.format.channelCount)
+        guard let data = buffer.floatChannelData, let mono = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+              let target = mono.floatChannelData?[0] else { return nil }
+        mono.frameLength = buffer.frameLength
+        target.update(repeating: 0, count: frames)
+        // Side by side, each channel in a buffer of its own; interleaved, one after the other in the first.
+        let interleaved = buffer.format.isInterleaved
+        let stride = vDSP_Stride(interleaved ? channels : 1)
+        for channel in 0..<channels {
+            let source = interleaved ? data[0] + channel : data[channel]
+            vDSP_vadd(source, stride, target, 1, target, 1, vDSP_Length(frames))
+        }
+        var scale = 1 / Float(channels)
+        vDSP_vsmul(target, 1, &scale, target, 1, vDSP_Length(frames))
+        return mono
     }
 
     public func convert(_ buffer: AVAudioPCMBuffer) -> [Float] {
         guard buffer.frameLength > 0 else { return [] }
-        if passthrough, let data = buffer.floatChannelData {
-            return Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength)))
+        let source: AVAudioPCMBuffer
+        if let mixedFormat {
+            guard let mono = Self.mixed(buffer, into: mixedFormat) else { return [] }
+            source = mono
+        } else {
+            source = buffer
+        }
+        if passthrough, let data = source.floatChannelData {
+            return Array(UnsafeBufferPointer(start: data[0], count: Int(source.frameLength)))
         }
         let ratio = SpeechAudio.sampleRate / inputFormat.sampleRate
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio + 64)
+        let capacity = AVAudioFrameCount(Double(source.frameLength) * ratio + 64)
         guard let output = AVAudioPCMBuffer(pcmFormat: SpeechAudio.format, frameCapacity: capacity) else { return [] }
         var supplied = false
         var error: NSError?
@@ -96,7 +132,7 @@ public final class StreamingResampler {
             }
             supplied = true
             status.pointee = .haveData
-            return buffer
+            return source
         }
         guard error == nil, let data = output.floatChannelData else { return [] }
         return Array(UnsafeBufferPointer(start: data[0], count: Int(output.frameLength)))
@@ -236,6 +272,24 @@ public final class AudioFileWriter {
     }
 
     public var duration: Double { SpeechAudio.seconds(samplesWritten) }
+
+    /// Cuts a recording file (16 kHz mono, as this writer makes them) to its first `seconds`, in place.
+    public static func cut(_ url: URL, to seconds: Double) throws {
+        let source = try AVAudioFile(forReading: url)
+        let keep = AVAudioFramePosition(max(0, seconds) * source.processingFormat.sampleRate)
+        guard keep < source.length else { return }
+        let shorter = url.deletingLastPathComponent().appendingPathComponent("cut-" + url.lastPathComponent)
+        let writer = try AudioFileWriter(url: shorter, encoding: .pcm)
+        let chunk = AVAudioFrameCount(source.processingFormat.sampleRate * 30)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: chunk) else { throw AudioError.unsupportedFormat(source.processingFormat.description) }
+        while source.framePosition < keep {
+            try source.read(into: buffer, frameCount: AVAudioFrameCount(min(Int64(chunk), keep - source.framePosition)))
+            guard buffer.frameLength > 0, let data = buffer.floatChannelData else { break }
+            try writer.write(Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))))
+        }
+        writer.close()
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: shorter)
+    }
 }
 
 public enum AudioError: LocalizedError {

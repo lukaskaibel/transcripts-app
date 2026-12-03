@@ -98,6 +98,7 @@ public final class AppSettings {
         calendarReminders = defaults.object(forKey: Keys.calendarReminders) as? Bool ?? true
         reminderLead = defaults.object(forKey: Keys.reminderLead) as? Double ?? 60
         detectCalls = defaults.object(forKey: Keys.detectCalls) as? Bool ?? true
+        autoStopRecordings = defaults.object(forKey: Keys.autoStopRecordings) as? Bool ?? true
         onlyMyMeetings = defaults.object(forKey: Keys.onlyMyMeetings) as? Bool ?? true
         hiddenMeetings = defaults.data(forKey: Keys.hiddenMeetings).flatMap { try? JSONDecoder().decode([HiddenCalendarItem].self, from: $0) } ?? []
         voiceStrictness = VoiceStrictness(rawValue: defaults.string(forKey: Keys.voiceStrictness) ?? "") ?? .standard
@@ -139,6 +140,7 @@ public final class AppSettings {
         static let calendarReminders = "calendarReminders"
         static let reminderLead = "reminderLead"
         static let detectCalls = "detectCalls"
+        static let autoStopRecordings = "autoStopRecordings"
         static let onlyMyMeetings = "onlyMyMeetings"
         static let hiddenMeetings = "hiddenMeetings"
         static let inboxSince = "inboxSince"
@@ -178,6 +180,8 @@ public final class AppSettings {
     /// Seconds before the start a reminder appears.
     public var reminderLead: Double { didSet { defaults.set(reminderLead, forKey: Keys.reminderLead) } }
     public var detectCalls: Bool { didSet { defaults.set(detectCalls, forKey: Keys.detectCalls) } }
+    /// End a recording by itself where the meeting ended: when the call is over, or after long silence.
+    public var autoStopRecordings: Bool { didSet { defaults.set(autoStopRecordings, forKey: Keys.autoStopRecordings) } }
     /// Leave out calendar events with guests the user isn't among (see `MeetingFilter.onlyMine`).
     public var onlyMyMeetings: Bool { didSet { defaults.set(onlyMyMeetings, forKey: Keys.onlyMyMeetings) } }
     /// Meetings and calendars the user said aren't theirs, newest last.

@@ -88,7 +88,6 @@ extension AppModel {
         guard !isDemo else { return }
         if settings.detectCalls {
             detector.onCallStarted = { [weak self] call in self?.callStarted(call) }
-            detector.onCallEnded = { [weak self] call in self?.callEnded(call) }
             detector.start()
         } else {
             detector.stop()
@@ -100,11 +99,6 @@ extension AppModel {
         // A calendar reminder for this call already asked.
         if let imminent = imminentMeeting, abs(imminent.start.timeIntervalSinceNow) < 10 * 60, settings.calendarReminders { return }
         Task { await notifications.notifyCallDetected(appName: call.appName) }
-    }
-
-    private func callEnded(_ call: DetectedCall) {
-        guard recording != nil else { return }
-        Task { await notifications.notifyCallEnded(appName: call.appName) }
     }
 
     // MARK: Notification actions
@@ -120,6 +114,8 @@ extension AppModel {
             hide(upcoming.first { $0.eventId == eventId }.map(HiddenCalendarItem.meeting) ?? HiddenCalendarItem(kind: .event, identifier: eventId, title: title))
         case .stopRecording:
             Task { await stopRecording() }
+        case .resumeRecording(let meetingId):
+            Task { await resumeRecording(meetingId) }
         case .open:
             openMainWindow()
         }

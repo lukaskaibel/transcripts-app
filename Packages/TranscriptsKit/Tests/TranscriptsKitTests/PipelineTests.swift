@@ -302,6 +302,103 @@ private func words(_ text: String, start: Double, step: Double = 0.4) -> [TimedW
         #expect(CallDetector.callApp(for: "com.microsoft.teams2") == "Microsoft Teams")
         #expect(CallDetector.callApp(for: "com.google.Chrome.helper") == "Google Chrome")
         #expect(CallDetector.callApp(for: "com.apple.Music") == nil)
+        // Webex's app of today and the Zen browser, both seen on a real Mac where no call was noticed before.
+        #expect(CallDetector.callApp(for: "Cisco-Systems.Spark") == "Webex")
+        #expect(CallDetector.callApp(for: "app.zen-browser.zen") == "Zen")
+    }
+}
+
+/// When a recording ends by itself: the call is over, or nobody speaks any more.
+@Suite struct MeetingEndWatchTests {
+    typealias Process = MeetingEndWatch.Process
+    static let own: Int32 = 1
+    static func zen(input: Bool, output: Bool) -> Process { Process(pid: 20090, bundleID: "app.zen-browser.zen", isRunningInput: input, isRunningOutput: output) }
+    static let siri = Process(pid: 898, bundleID: "com.apple.CoreSpeech", isRunningInput: true, isRunningOutput: false)
+    static let us = Process(pid: own, bundleID: "com.lukaskbl.Transcripts", isRunningInput: true, isRunningOutput: false)
+
+    /// Runs the watch every 2 s from `from` to `to` seconds with what `processes` says at each moment, someone always
+    /// speaking until `speechUntil`; the first ending, if any.
+    static func run(_ watch: inout MeetingEndWatch, from: Int = 0, to: Int, speechUntil: Double = .infinity, _ processes: (Double) -> [Process]) -> MeetingEndWatch.Ending? {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        for second in stride(from: from, through: to, by: 2) {
+            let time = Double(second)
+            if let ending = watch.update(processes: processes(time) + [siri, us], ownPid: own, now: t0.addingTimeInterval(time), time: time, lastSpeech: min(time, speechUntil)) {
+                return ending
+            }
+        }
+        return nil
+    }
+
+    @Test func theRecordingEndsWhereTheCallAppHungUp() throws {
+        var watch = MeetingEndWatch()
+        // In the call for 30 minutes, then hung up; talking on in the room for good.
+        let ending = try #require(Self.run(&watch, to: 3000) { $0 < 1800 ? [Self.zen(input: true, output: true)] : [Self.zen(input: false, output: false)] })
+        #expect(ending.reason == .callEnded(appName: "Zen"))
+        // Cut a second after the call's last moment, not where the recording was when that was clear.
+        #expect(ending.time == 1799)
+        #expect(ending.reason == .callEnded(appName: "Zen"))
+    }
+
+    @Test func beingMutedInTheBrowserIsNoEnd() {
+        var watch = MeetingEndWatch()
+        // Muted after 10 minutes: the browser lets go of the microphone but goes on playing the others.
+        let ending = Self.run(&watch, to: 3600) { $0 < 600 ? [Self.zen(input: true, output: true)] : [Self.zen(input: false, output: true)] }
+        #expect(ending == nil)
+    }
+
+    @Test func aShortBreakInTheSoundIsNoEnd() {
+        var watch = MeetingEndWatch()
+        // The browser switches its sound over for twenty seconds.
+        let ending = Self.run(&watch, to: 1200) { ($0 >= 600 && $0 < 620) ? [Self.zen(input: false, output: false)] : [Self.zen(input: true, output: true)] }
+        #expect(ending == nil)
+    }
+
+    @Test func meetsWaitingRoomIsNoCallYet() {
+        var watch = MeetingEndWatch()
+        // Recording from the reminder on, in Meet's waiting room: the microphone on for the level meter, off for 40 s
+        // while muted, on again; nothing played. Joined at 3 minutes.
+        let ending = Self.run(&watch, to: 1200) { time in
+            switch time {
+            case ..<60: [Self.zen(input: true, output: false)]
+            case ..<100: [Self.zen(input: false, output: false)]
+            case ..<180: [Self.zen(input: true, output: false)]
+            default: [Self.zen(input: true, output: true)]
+            }
+        }
+        #expect(ending == nil)
+    }
+
+    @Test func theCallMayPlayInAnotherProcessOfTheApp() {
+        var watch = MeetingEndWatch()
+        // Chrome holds the microphone in one helper; after muting, only another one plays the call.
+        let ending = Self.run(&watch, to: 1200) { time in
+            time < 300
+                ? [Process(pid: 500, bundleID: "com.google.Chrome.helper", isRunningInput: true, isRunningOutput: true)]
+                : [Process(pid: 501, bundleID: "com.google.Chrome.helper.renderer", isRunningInput: false, isRunningOutput: true)]
+        }
+        #expect(ending == nil)
+    }
+
+    @Test func aRoomMeetingEndsAfterLongSilence() throws {
+        var watch = MeetingEndWatch()
+        // No call app at all; the last word at 40 minutes.
+        let ending = try #require(Self.run(&watch, to: 7200, speechUntil: 2400) { _ in [] })
+        #expect(ending.reason == .silence)
+        #expect(ending.time == 2403)
+    }
+
+    @Test func appsThatAreNoCallDontCount() {
+        var watch = MeetingEndWatch()
+        // Only Siri's listening and the app itself use the microphone; people talk throughout.
+        #expect(Self.run(&watch, to: 3600) { _ in [] } == nil)
+        #expect(watch.appName == nil)
+    }
+
+    @Test func aRecordingGoingOnFromAnEarlierPartCountsSilenceFromItsStart() {
+        var watch = MeetingEndWatch(startTime: 3000)
+        // Recorded further at 50 minutes; nobody spoke yet in the first five minutes of the new part.
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        #expect(watch.update(processes: [], ownPid: Self.own, now: t0, time: 3300, lastSpeech: 2900) == nil)
     }
 }
 
