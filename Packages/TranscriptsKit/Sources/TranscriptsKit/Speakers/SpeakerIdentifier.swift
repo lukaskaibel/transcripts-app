@@ -44,7 +44,8 @@ public struct SpeakerIdentifier {
     public init(library: VoiceLibrary, people: [Person], attendees: [Attendee], thresholds: VoiceThresholds, nameOfKey: @escaping (String) -> String) {
         self.library = library
         self.people = people
-        self.attendees = attendees
+        let me = people.first(where: \.isMe)
+        self.attendees = attendees.filter { attendee in me.map { !attendee.isUser($0) } ?? true }
         self.thresholds = thresholds
         self.nameOfKey = nameOfKey
     }
@@ -68,7 +69,7 @@ public struct SpeakerIdentifier {
             if let person = person(for: attendee) {
                 decisions[key] = IdentityDecision(assignment: .suggested, personId: nil, suggestedPersonId: person.id, suggestedName: nil, reason: Self.calendarReason, confidence: 0.5)
             } else {
-                decisions[key] = IdentityDecision(assignment: .suggested, personId: nil, suggestedPersonId: nil, suggestedName: attendee.name, reason: Self.calendarReason, confidence: 0.5)
+                decisions[key] = IdentityDecision(assignment: .suggested, personId: nil, suggestedPersonId: nil, suggestedName: attendee.personName, reason: Self.calendarReason, confidence: 0.5)
             }
         }
         return decisions
@@ -86,7 +87,7 @@ public struct SpeakerIdentifier {
                 // The voice says one person, the introduction another: ask.
                 return IdentityDecision(
                     assignment: .suggested, personId: nil, suggestedPersonId: guessedPerson?.id,
-                    suggestedName: guessedPerson == nil ? (attendee(named: usableGuess.name)?.name ?? usableGuess.name) : nil,
+                    suggestedName: guessedPerson == nil ? (attendee(named: usableGuess.name)?.personName ?? usableGuess.name) : nil,
                     reason: reason(for: usableGuess.bestClue), confidence: min(Double(best.similarity), 1)
                 )
             }
@@ -99,7 +100,7 @@ public struct SpeakerIdentifier {
                 let similarity = matches.first { $0.personId == guessedPerson.id }?.similarity ?? 0
                 return IdentityDecision(assignment: .suggested, personId: nil, suggestedPersonId: guessedPerson.id, suggestedName: nil, reason: quote, confidence: min(Double(max(similarity, 0)), 1))
             }
-            let attendeeName = attendee(named: usableGuess.name)?.name
+            let attendeeName = attendee(named: usableGuess.name)?.personName
             return IdentityDecision(assignment: .suggested, personId: nil, suggestedPersonId: nil, suggestedName: attendeeName ?? usableGuess.name, reason: quote, confidence: 0)
         }
 
@@ -121,25 +122,20 @@ public struct SpeakerIdentifier {
         let sameFirst = candidates.filter { NameEvidenceFinder.normalizedName($0.name) == first }
         if sameFirst.count == 1 { return sameFirst[0] }
         if sameFirst.count > 1 {
-            let invited = sameFirst.filter { person in attendees.contains { matches($0, person) } }
+            let invited = sameFirst.filter { person in attendees.contains { $0.person(among: [person]) != nil } }
             if invited.count == 1 { return invited[0] }
         }
         return nil
     }
 
     func person(for attendee: Attendee) -> Person? {
-        people.first { !$0.isMe && matches(attendee, $0) }
+        attendee.person(among: people)
     }
 
     func attendee(named name: String) -> Attendee? {
         let first = NameEvidenceFinder.normalizedName(name)
-        let found = attendees.filter { NameEvidenceFinder.normalizedName($0.name) == first || $0.name.lowercased() == name.lowercased() }
+        let found = attendees.filter { NameEvidenceFinder.normalizedName($0.personName) == first || $0.name.lowercased() == name.lowercased() }
         return found.count == 1 ? found[0] : nil
-    }
-
-    private func matches(_ attendee: Attendee, _ person: Person) -> Bool {
-        if let email = attendee.email?.lowercased(), let personEmail = person.email?.lowercased(), email == personEmail { return true }
-        return attendee.name.lowercased() == person.name.lowercased()
     }
 
     // MARK: Reasons shown to the user

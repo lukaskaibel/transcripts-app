@@ -190,7 +190,7 @@ struct MeetingScreen: View {
                     draftTitle = detail?.meeting.title ?? ""
                     renaming = true
                 }
-                if let detail, detail.meeting.status == .ready, detail.speakers.contains(where: { $0.needsReview }) {
+                if let detail, detail.meeting.status == .ready, detail.speakers.contains(where: { $0.isWorthAsking(among: detail.speakers) }) {
                     Button(String(localized: "Stimmen benennen …", comment: "button: name the voices of a meeting one after another"), systemImage: "person.wave.2") { model.startNaming(meetingId) }
                 }
                 Divider()

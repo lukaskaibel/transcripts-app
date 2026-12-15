@@ -182,7 +182,7 @@ extension AppModel {
             if let person = identifier.person(named: hint.name) {
                 speaker.suggestedPersonId = person.id
             } else {
-                speaker.suggestedName = identifier.attendee(named: hint.name)?.name ?? hint.name
+                speaker.suggestedName = identifier.attendee(named: hint.name)?.personName ?? hint.name
             }
             speaker.suggestionReason = "„\(sentence)“"
             try? database.save(speaker)

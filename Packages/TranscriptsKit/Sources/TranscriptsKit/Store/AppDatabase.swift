@@ -294,7 +294,7 @@ extension AppDatabase {
                 meeting: meeting,
                 speakers: list,
                 hasSummary: summarized[meeting.id] != nil,
-                pendingVoices: list.filter(\.needsReview).count,
+                pendingVoices: list.filter { $0.isWorthAsking(among: list) }.count,
                 summaryCreatedAt: summarized[meeting.id]?.written,
                 summaryOverview: summarized[meeting.id]?.overview,
                 actionItems: items[meeting.id] ?? []

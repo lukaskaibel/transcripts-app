@@ -121,7 +121,8 @@ extension AppDatabase {
         }
     }
 
-    /// Voices that wait for the user, newest meetings first. Very short voices (a cough, one "ja") are left out.
+    /// Voices that wait for the user, newest meetings first, as far as they are worth a question (see
+    /// `MeetingSpeaker.isWorthAsking`).
     static func fetchVoiceReviews(_ db: Database, limit: Int = 50) throws -> [VoiceReview] {
         do {
             let rows = try Row.fetchAll(db, sql: """
@@ -132,14 +133,15 @@ extension AppDatabase {
                   AND meetingSpeaker.talkTime >= 4
                   AND meeting.status = 'ready'
                 ORDER BY meeting.startedAt DESC, meetingSpeaker.talkTime DESC
-                LIMIT ?
-                """, arguments: [limit])
-            let speakers = try rows.map { try MeetingSpeaker(row: $0) }
+                """)
+            let open = try rows.map { (row: $0, speaker: try MeetingSpeaker(row: $0)) }
+            let named = try MeetingSpeaker.filter(Set(open.map(\.speaker.meetingId)).contains(Column("meetingId")) && Column("personId") != nil).fetchAll(db)
+            let namedByMeeting = Dictionary(grouping: named, by: \.meetingId)
+            let asked = open.filter { $0.speaker.isWorthAsking(among: namedByMeeting[$0.speaker.meetingId] ?? []) }.prefix(limit)
+            let speakers = asked.map(\.speaker)
             let personIds = Set(speakers.compactMap(\.suggestedPersonId))
             let people = Dictionary(uniqueKeysWithValues: try Person.filter(keys: Array(personIds)).fetchAll(db).map { ($0.id, $0) })
-            let named = try MeetingSpeaker.filter(Set(speakers.map(\.meetingId)).contains(Column("meetingId")) && Column("personId") != nil).fetchAll(db)
-            let namedByMeeting = Dictionary(grouping: named, by: \.meetingId)
-            return zip(rows, speakers).map { row, speaker in
+            return asked.map { row, speaker in
                 VoiceReview(
                     speaker: speaker,
                     meetingTitle: row["meetingTitle"],

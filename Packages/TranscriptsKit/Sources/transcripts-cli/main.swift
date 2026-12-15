@@ -469,10 +469,12 @@ case "maintain":
     for _ in 0..<2 {
         let renamed = try VoiceRecheck.run(database: database, library: library, thresholds: .standard)
         if renamed > 0 { library = VoiceLibrary(samples: try database.voiceSamples()) }
+        let joined = try VoiceRecheck.joinFragments(database: database, library: library, thresholds: .standard)
+        if joined > 0 { library = VoiceLibrary(samples: try database.voiceSamples()) }
         let moved = try VoiceRecheck.moveStrayLines(database: database, library: library, thresholds: .standard)
         if moved > 0 { library = VoiceLibrary(samples: try database.voiceSamples()) }
-        print("Voices judged again: \(renamed) changed, \(moved) groups of lines moved")
-        if renamed == 0, moved == 0 { break }
+        print("Voices judged again: \(renamed) changed, \(joined) fragments joined, \(moved) groups of lines moved")
+        if renamed == 0, joined == 0, moved == 0 { break }
     }
     printVoices(database)
 

@@ -375,14 +375,14 @@ struct PersonChoices: View {
     let newPerson: () -> Void
 
     var body: some View {
-        let invited = attendees.filter { attendee in !model.people.contains { matches(attendee, $0) && $0.id == excluding } }
+        let invited = InvitedPerson.all(attendees, people: model.people).filter { $0.person == nil || $0.person?.id != excluding }
         if !invited.isEmpty {
             Section("Eingeladen") {
-                ForEach(invited, id: \.name) { attendee in
-                    Button(attendee.name) {
-                        if let person = model.people.first(where: { !$0.isMe && matches(attendee, $0) }) {
+                ForEach(invited) { invitee in
+                    Button(invitee.name) {
+                        if let person = invitee.person {
                             choose(person.id)
-                        } else if let person = try? model.database.person(named: attendee.name, email: attendee.email) {
+                        } else if let person = try? model.database.person(named: invitee.name, email: invitee.email) {
                             choose(person.id)
                         }
                     }
@@ -390,7 +390,7 @@ struct PersonChoices: View {
             }
         }
         let known = model.people.filter { person in
-            !person.isMe && person.id != excluding && !invited.contains { matches($0, person) }
+            !person.isMe && person.id != excluding && !invited.contains { $0.person?.id == person.id }
         }
         if !known.isEmpty {
             Section("Bekannt") {
@@ -403,10 +403,5 @@ struct PersonChoices: View {
         if includeMe, let me = model.me, me.id != excluding {
             Button("Das bin ich", systemImage: "person.crop.circle") { choose(me.id) }
         }
-    }
-
-    private func matches(_ attendee: Attendee, _ person: Person) -> Bool {
-        if let email = attendee.email?.lowercased(), let personEmail = person.email?.lowercased(), email == personEmail { return true }
-        return attendee.name.lowercased() == person.name.lowercased()
     }
 }

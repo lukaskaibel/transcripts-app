@@ -76,6 +76,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Far fewer voices to name.** A few seconds of speech that the voice separation made a speaker of their own now join
+  the person in the meeting they clearly sound like, line by line, instead of waiting for a name. What counts is how far
+  that person is ahead of everyone else, since a short answer never sounds as much like someone as a long turn does. The
+  lines count as recognised, not confirmed, and can be sent back behind the ⓘ, which stays grey for them. The app no
+  longer asks about voices under ten seconds or two people talking at once, unless somebody called the voice by name;
+  they can still be named in the transcript.
+- **The calendar's guests are the people you know.** A guest listed by address (anna.berger@example.com) is now
+  recognised as Anna, so an invitation helps to tell who speaks. A new guest is offered by name instead of by address,
+  once, and you are no longer offered as your own guest.
 - **The menu bar is the recorder; the floating recorder is gone.** While you record, the menu bar shows the time and a
   red dot, or a warning sign when no sound comes from the microphone or the call. Its menu shows the meeting, a large
   timer, the sound coming in and the last words heard, with big buttons to pause, stop and set a marker, and *Fix…*
