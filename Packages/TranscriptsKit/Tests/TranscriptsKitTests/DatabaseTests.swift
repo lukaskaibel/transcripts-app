@@ -265,6 +265,10 @@ import Testing
     @Test func meetingRowsCountPendingVoices() throws {
         let database = try AppDatabase.inMemory()
         try makeMeeting(database, lines: [("me", "Hallo"), ("S1", "Hi")])
+        // A few seconds are not worth a question …
+        #expect(try database.meetingRows().first?.pendingVoices == 0)
+        // … a voice that talked is.
+        try database.writer.write { try $0.execute(sql: "UPDATE meetingSpeaker SET talkTime = 30") }
         let row = try #require(try database.meetingRows().first)
         #expect(row.pendingVoices == 1)
         #expect(row.hasSummary == false)

@@ -160,7 +160,8 @@ struct InspectorContent: View {
 
 /// One person in the meeting, as a contact: the picture, the name and how long they spoke. A voice without a name
 /// shows its label in grey. A click opens the menu that names it; what the app isn't sure about (lines it moved,
-/// a voice that sounds like two) waits behind the ⓘ, which opens the review.
+/// a voice that sounds like two) waits behind the ⓘ, which opens the review. It is orange for a voice in question;
+/// lines the app moved are only for the record, and it stays grey.
 struct PersonLine: View {
     @Environment(AppModel.self) private var model
     let detail: MeetingDetail
@@ -199,7 +200,7 @@ struct PersonLine: View {
                 } label: {
                     Image(systemName: "info.circle")
                         .font(.system(size: Platform.isMobile ? 17 : 13))
-                        .foregroundStyle(Theme.warning)
+                        .foregroundStyle(doubts.voices.isEmpty ? Theme.textTertiary : Theme.warning)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
@@ -253,12 +254,12 @@ struct SpeakerMenuItems: View {
                         Text(speaker.displayReason ?? String(localized: "Vorschlag"))
                     }
                 }
-                let invited = invitees.filter { attendee in !guesses.contains { $0.name == attendee.name } }
-                ForEach(invited, id: \.name) { attendee in
-                    Button(attendee.name) { assign(attendee) }
+                let invited = InvitedPerson.all(detail.meeting.attendees, people: model.people)
+                ForEach(invited.filter { invitee in !guesses.contains { $0.id == invitee.person?.id } && (invitee.person == nil || invitee.person?.id != speaker.personId) }) { invitee in
+                    Button(invitee.name) { assign(invitee) }
                 }
                 let known = model.people.filter { person in
-                    !person.isMe && !invitees.map(\.name).contains(person.name) && !guesses.contains { $0.id == person.id } && person.id != speaker.personId
+                    !person.isMe && !invited.contains { $0.person?.id == person.id } && !guesses.contains { $0.id == person.id } && person.id != speaker.personId
                 }
                 if !known.isEmpty {
                     Menu("Bekannt") {
@@ -289,15 +290,11 @@ struct SpeakerMenuItems: View {
         speaker.personId == nil ? detail.guesses(for: speaker) : []
     }
 
-    private var invitees: [Attendee] {
-        detail.meeting.attendees
-    }
-
-    private func assign(_ attendee: Attendee) {
-        if let person = model.people.first(where: { !$0.isMe && (($0.email != nil && $0.email == attendee.email) || $0.name == attendee.name) }) {
+    private func assign(_ invitee: InvitedPerson) {
+        if let person = invitee.person {
             model.assign(speaker, to: person.id)
         } else {
-            model.assign(speaker, toNewPersonNamed: attendee.name, email: attendee.email)
+            model.assign(speaker, toNewPersonNamed: invitee.name, email: invitee.email)
         }
     }
 }

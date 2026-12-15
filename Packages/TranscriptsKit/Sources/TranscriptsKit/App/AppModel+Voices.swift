@@ -10,7 +10,7 @@ extension AppModel {
         } else if let name = speaker.suggestedName {
             // The voice's own meeting, which need not be the open one (confirming from the people list).
             let attendees = (try? database.detail(of: speaker.meetingId))?.meeting.attendees ?? []
-            let attendee = attendees.first { $0.name == name }
+            let attendee = attendees.first { $0.personName == name || $0.name == name }
             assign(speaker, toNewPersonNamed: name, email: attendee?.email)
         }
     }
@@ -267,14 +267,16 @@ extension AppModel {
                 }
                 // One person twice in a meeting (named on another device, from before this was done) is one voice.
                 _ = try? database.joinVoicesOfSamePerson()
-                // Names first, then lines in the wrong place; a move can make a name clearer, so twice at most.
+                // Names first, then fragments of those people, then lines in the wrong place; a move can make a name clearer, so twice at most.
                 var library = load()
                 for _ in 0..<2 {
                     let renamed = (try? VoiceRecheck.run(database: database, library: library, thresholds: thresholds)) ?? 0
                     if renamed > 0 { library = load() }
+                    let joined = (try? VoiceRecheck.joinFragments(database: database, library: library, thresholds: thresholds)) ?? 0
+                    if joined > 0 { library = load() }
                     let moved = (try? VoiceRecheck.moveStrayLines(database: database, library: library, thresholds: thresholds)) ?? 0
                     if moved > 0 { library = load() }
-                    if renamed == 0, moved == 0 { break }
+                    if renamed == 0, joined == 0, moved == 0 { break }
                 }
                 return library
             }.value

@@ -670,7 +670,7 @@ public final class RecordingSession {
     private func resolve(_ spoken: String) -> (person: Person?, name: String, email: String?) {
         let identifier = SpeakerIdentifier(library: VoiceLibrary(), people: Array(people.values), attendees: attendees, thresholds: thresholds) { $0 }
         if let person = identifier.person(named: spoken) { return (person, person.name, person.email) }
-        if let attendee = identifier.attendee(named: spoken) { return (nil, attendee.name, attendee.email) }
+        if let attendee = identifier.attendee(named: spoken) { return (nil, attendee.personName, attendee.email) }
         return (nil, spoken, nil)
     }
 

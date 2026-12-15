@@ -200,7 +200,7 @@ public final class MeetingProcessor: @unchecked Sendable {
         let remoteKeys = Self.orderedKeys(lines).filter { $0 != MeetingSpeaker.meKey }
         let labels = Dictionary(uniqueKeysWithValues: remoteKeys.enumerated().map { ($1, Strings.speakerLabel($0 + 1)) })
         let voices = remoteKeys.filter { carried.assignments[$0] == nil }.map { VoiceToName(key: $0, embedding: voiceOf[$0], talkTime: talk[$0] ?? 0) }
-        let finder = NameEvidenceFinder(knownNames: people.map(\.name) + meeting.attendees.map(\.name))
+        let finder = NameEvidenceFinder(knownNames: people.map(\.name) + meeting.attendees.map(\.personName))
         let spoken = lines.map { SpokenLine(speakerKey: $0.speakerKey, text: $0.text) }
         let guesses = NameEvidenceFinder.guesses(from: finder.clues(in: spoken))
         let peopleById = Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0) })

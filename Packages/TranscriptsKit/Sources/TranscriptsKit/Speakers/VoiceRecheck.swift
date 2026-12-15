@@ -22,6 +22,8 @@ public enum VoiceRecheck {
         }
         let meetingsById = Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0) })
         let me = people.first(where: \.isMe)?.id
+        let speakingVoices = try database.reader.read { try MeetingSpeaker.filter(Column("personId") != nil).fetchAll($0) }
+        let namedByMeeting = Dictionary(grouping: speakingVoices, by: \.meetingId)
         var changes: [(before: MeetingSpeaker, after: MeetingSpeaker)] = []
         for speaker in speakers {
             guard let data = speaker.embedding, let meeting = meetingsById[speaker.meetingId] else { continue }
@@ -29,7 +31,8 @@ public enum VoiceRecheck {
             let invited = Set(meeting.attendees.compactMap { identifier.person(for: $0)?.id })
             let matches = library.rank([Float](embeddingData: data), boosted: invited, excluding: me.map { [$0] } ?? [], excludingMeeting: meeting.id)
             let named = speaker.suggestedPersonId.flatMap { id in people.first { $0.id == id }?.name } ?? speaker.suggestedName
-            let updated = rechecked(speaker, matches: matches, thresholds: thresholds, named: named)
+            let speaking = Set((namedByMeeting[meeting.id] ?? []).filter { $0.key != speaker.key }.compactMap(\.personId))
+            let updated = rechecked(speaker, matches: matches, thresholds: thresholds, named: named, speaking: speaking)
             if updated != speaker { changes.append((speaker, updated)) }
         }
         guard !changes.isEmpty else { return 0 }
@@ -50,15 +53,10 @@ public enum VoiceRecheck {
 
     /// One voice judged against the current matches. `named` is the name a suggestion gives: a suggestion whose quote
     /// doesn't say it (a language model may take a line of someone's own as proof that another voice is them) is no
-    /// name that was said, and the voice decides.
-    static func rechecked(_ speaker: MeetingSpeaker, matches: [VoiceMatch], thresholds: VoiceThresholds, named: String? = nil) -> MeetingSpeaker {
+    /// name that was said, and the voice decides. `speaking` are the people with another voice in the meeting.
+    static func rechecked(_ speaker: MeetingSpeaker, matches: [VoiceMatch], thresholds: VoiceThresholds, named: String? = nil, speaking: Set<String> = []) -> MeetingSpeaker {
         let matches = matches.filter { !speaker.rejectedPersonIds.contains($0.personId) }
-        let quoteMissesName = named.map { name in
-            SpeakerIdentifier.quote(in: speaker.suggestionReason).map { !SpeakerIdentifier.says(SpeakerIdentifier.spokenSentence($0), name: name) } ?? false
-        } ?? false
-        let votedByVoice = speaker.assignment == .automatic || speaker.assignment == .unknown
-            || (speaker.assignment == .suggested && (SpeakerIdentifier.isVoiceReason(speaker.suggestionReason) || quoteMissesName))
-        guard votedByVoice else {
+        guard isVotedByVoice(speaker, named: named) else {
             // A name that was said stays the suggestion; the voice may still add who else it could be.
             guard speaker.assignment == .suggested else { return speaker }
             var result = speaker
@@ -67,8 +65,7 @@ public enum VoiceRecheck {
         }
         var result = speaker
         let best = matches.first
-        let runnerUp = matches.dropFirst().first?.similarity ?? 0
-        if let best, best.similarity >= thresholds.automatic, best.similarity - runnerUp >= thresholds.margin {
+        if let best, thresholds.isClear(matches, speech: speaker.talkTime, speaking: speaking) {
             result.assignment = .automatic
             result.personId = best.personId
             result.suggestedPersonId = nil
@@ -96,10 +93,71 @@ public enum VoiceRecheck {
         return result
     }
 
+    /// Whether the voice decides who a speaker is: nobody settled it, and no name was said for it.
+    static func isVotedByVoice(_ speaker: MeetingSpeaker, named: String?) -> Bool {
+        switch speaker.assignment {
+        case .confirmed: return false
+        case .automatic, .unknown: return true
+        case .suggested:
+            if SpeakerIdentifier.isVoiceReason(speaker.suggestionReason) { return true }
+            guard let named, let quote = SpeakerIdentifier.quote(in: speaker.suggestionReason) else { return false }
+            return !SpeakerIdentifier.says(SpeakerIdentifier.spokenSentence(quote), name: named)
+        }
+    }
+
     /// A similarity as stored with a voice: to four places, so what is the same on two devices stays the same in the
     /// last bit too (iCloud sync would otherwise send the difference back and forth).
     static func confidence(_ similarity: Float) -> Double {
         (Double(min(similarity, 1)) * 10_000).rounded() / 10_000
+    }
+
+    // MARK: Fragments
+
+    /// Gives short voices without a name to the person of their meeting they clearly sound like (see `VoiceFragments`).
+    ///
+    /// Judged line by line: a line that clearly is someone else in the meeting stays behind. The lines count as
+    /// recognised speech and can be sent back; what the user placed, or said is not that person, stays. Returns how many
+    /// voices joined someone.
+    @discardableResult
+    public static func joinFragments(database: AppDatabase, library: VoiceLibrary, thresholds: VoiceThresholds) throws -> Int {
+        let (open, people) = try database.reader.read { db in
+            (
+                try MeetingSpeaker.fetchAll(db, sql: """
+                    SELECT meetingSpeaker.* FROM meetingSpeaker JOIN meeting ON meeting.id = meetingSpeaker.meetingId
+                    WHERE meeting.status = 'ready' AND meetingSpeaker."key" != 'me'
+                      AND meetingSpeaker.assignment IN ('unknown', 'suggested') AND meetingSpeaker.talkTime < ?
+                    ORDER BY meeting.startedAt, meetingSpeaker.meetingId, meetingSpeaker."key"
+                    """, arguments: [VoiceFragments.maximumSpeech]),
+                try Person.fetchAll(db)
+            )
+        }
+        let me = Set(people.filter(\.isMe).map(\.id))
+        var joined = 0
+        for (meetingId, fragments) in Dictionary(grouping: open, by: \.meetingId).sorted(by: { $0.key < $1.key }) {
+            guard let detail = try database.detail(of: meetingId) else { continue }
+            for fragment in fragments {
+                let named = fragment.suggestedPersonId.flatMap { id in people.first { $0.id == id }?.name } ?? fragment.suggestedName
+                let lines = detail.segments.filter { $0.speakerKey == fragment.key }
+                // All of its lines together: so short a voice has no main group of lines to go by.
+                let heard = lines.filter { !$0.voiceIgnored }.compactMap { line in line.embedding.map { ([Float](embeddingData: $0), Float(max(line.duration, 0.5))) } }
+                guard let embedding = VoiceMath.weightedMean(heard), isVotedByVoice(fragment, named: named),
+                      !lines.contains(where: { $0.placement == .user }) else { continue }
+                let voices = VoiceFragments.voices(of: detail.speakers, for: fragment)
+                let elsewhere = library.rank(embedding, excluding: me, excludingMeeting: meetingId)
+                guard let owner = VoiceFragments.owner(of: embedding, voices: voices, elsewhere: elsewhere, thresholds: thresholds),
+                      !fragment.rejectedPersonIds.contains(owner.personId) else { continue }
+                let theirs = lines.filter { line in
+                    guard let voice = line.embedding else { return true }
+                    return !VoiceFragments.isSomeoneElse([Float](embeddingData: voice), than: owner.personId, voices: voices, thresholds: thresholds)
+                }
+                // Only if nobody changed the voice in the meantime (the user may just have named it).
+                let unchanged = try database.reader.read { try MeetingSpeaker.fetchOne($0, key: ["meetingId": meetingId, "key": fragment.key]) == fragment }
+                guard !theirs.isEmpty, unchanged else { continue }
+                try database.moveLines(theirs.compactMap(\.id), in: meetingId, toPerson: owner.personId, byApp: true, confidence: confidence(owner.similarity))
+                joined += 1
+            }
+        }
+        return joined
     }
 
     // MARK: Lines in the wrong place

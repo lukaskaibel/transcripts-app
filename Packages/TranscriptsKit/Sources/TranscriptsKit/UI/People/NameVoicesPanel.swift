@@ -452,18 +452,18 @@ struct NameVoicesPanel: View {
             result.append(Choice(kind: .person(person), detail: reason, isGuess: true))
         }
         if speaker.suggestedPersonId == nil, let name = speaker.suggestedName {
-            let attendee = detail.meeting.attendees.first { $0.name == name }
+            let attendee = detail.meeting.attendees.first { $0.personName == name || $0.name == name }
             result.append(Choice(kind: .newPerson(name: name, email: attendee?.email), detail: speaker.displayReason.map { String(localized: "neu · \($0)", comment: "a person not known yet, then why the app suggests them") } ?? String(localized: "neu", comment: "a person not known yet"), isGuess: true))
             listed.insert("new:\(name)")
         }
-        for attendee in detail.meeting.attendees {
-            if let person = model.people.first(where: { !$0.isMe && (($0.email != nil && $0.email?.lowercased() == attendee.email?.lowercased()) || $0.name == attendee.name) }) {
+        for invitee in InvitedPerson.all(detail.meeting.attendees, people: model.people) {
+            if let person = invitee.person {
                 guard !listed.contains(person.id) else { continue }
                 listed.insert(person.id)
                 result.append(Choice(kind: .person(person), detail: String(localized: "eingeladen", comment: "the person was invited to the meeting"), isGuess: false))
-            } else if !listed.contains("new:\(attendee.name)") {
-                listed.insert("new:\(attendee.name)")
-                result.append(Choice(kind: .newPerson(name: attendee.name, email: attendee.email), detail: String(localized: "eingeladen · neu", comment: "the person was invited to the meeting and is not known yet"), isGuess: false))
+            } else if !listed.contains(invitee.id) {
+                listed.insert(invitee.id)
+                result.append(Choice(kind: .newPerson(name: invitee.name, email: invitee.email), detail: String(localized: "eingeladen · neu", comment: "the person was invited to the meeting and is not known yet"), isGuess: false))
             }
         }
         for person in model.people where !person.isMe && !listed.contains(person.id) {

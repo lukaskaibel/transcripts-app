@@ -70,7 +70,7 @@ struct VoicesBanner: View {
     let detail: MeetingDetail
 
     private var open: [MeetingSpeaker] {
-        detail.speakers.filter { $0.needsReview && $0.talkTime >= 4 }
+        detail.speakers.filter { $0.isWorthAsking(among: detail.speakers) }
     }
 
     var body: some View {

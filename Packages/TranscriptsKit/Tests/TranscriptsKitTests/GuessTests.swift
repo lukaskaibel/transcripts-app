@@ -210,7 +210,7 @@ private func line(of base: [Float], alike: Float = 0.85, seed: Int) -> [Float] {
             Segment(meetingId: "a", speakerKey: "S2", channel: .system, start: 6, end: 11, text: "Ich teile gleich meinen Bildschirm."),
             Segment(meetingId: "a", speakerKey: "S3", channel: .system, start: 12, end: 17, text: "Klar, mache ich."),
         ], speakers: [
-            MeetingSpeaker(meetingId: "a", key: "S1", label: "Sprecher 1", talkTime: 5, candidatePersonIds: ["hai"]),
+            MeetingSpeaker(meetingId: "a", key: "S1", label: "Sprecher 1", talkTime: 12, candidatePersonIds: ["hai"]),
             MeetingSpeaker(meetingId: "a", key: "S2", label: "Sprecher 2", personId: "hai", assignment: .automatic, talkTime: 5),
             MeetingSpeaker(meetingId: "a", key: "S3", label: "Sprecher 3", talkTime: 5),
         ])
