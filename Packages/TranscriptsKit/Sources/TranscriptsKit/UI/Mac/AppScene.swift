@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// The whole app: main window, live window, menu bar item and settings. The app target only shows this.
+/// The whole app: main window, menu bar item and settings. The app target only shows this.
 public struct TranscriptsScene: Scene {
     @State private var model: AppModel
 
@@ -25,16 +25,8 @@ public struct TranscriptsScene: Scene {
                 .preferredColorScheme(model.settings.appearance.colorScheme)
         }
         .windowToolbarStyle(.unified)
-        .defaultSize(width: 1280, height: 820)
+        .defaultSize(width: 900, height: 780)
         .commands { AppCommands(model: model) }
-
-        Window("Aufnahme", id: "live") {
-            LiveWindowView()
-                .environment(model)
-                .preferredColorScheme(model.settings.appearance.colorScheme)
-        }
-        .windowToolbarStyle(.unified)
-        .defaultSize(width: 1000, height: 720)
 
         MenuBarExtra {
             MenuBarContent()
@@ -80,7 +72,9 @@ struct WindowRequestHandler: View {
                 NSApp.activate()
                 switch request {
                 case .main: openWindow(id: "main")
-                case .live: openWindow(id: "live")
+                case .live:
+                    openWindow(id: "main")
+                    if model.recording != nil { model.showsLive = true }
                 case .settings: openSettings()
                 }
             }
@@ -102,7 +96,7 @@ final class MainWindowObserver {
         observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak model] _ in
             MainActor.assumeIsolated {
                 guard let model, model.settings.hideDockIcon, !model.isDemo else { return }
-                // Keep the Dock icon while another window (the live window) is still open.
+                // Keep the Dock icon while another window (the settings) is still open.
                 let others = NSApp.windows.filter { $0 !== window && $0.isVisible && $0.styleMask.contains(.titled) }
                 if others.isEmpty { NSApp.setActivationPolicy(.accessory) }
             }
@@ -147,19 +141,14 @@ struct AppCommands: Commands {
             .keyboardShortcut("c", modifiers: [.command, .option])
             .disabled(model.section != .meetings || model.detail?.segments.isEmpty != false)
         }
-        SidebarCommands()
         CommandMenu("Gehe zu") {
             Button("Suchen …") { model.overlay = model.overlay == .palette ? nil : .palette }
                 .keyboardShortcut("k", modifiers: .command)
             Divider()
-            Button(AppModel.Section.inbox.title) { model.show(.inbox) }
+            Button("Heute") { model.select(nil) }
                 .keyboardShortcut("1", modifiers: .command)
-            Button("Alle Meetings") { model.select(nil) }
-                .keyboardShortcut("2", modifiers: .command)
-            Button(AppModel.Section.tasks.title) { model.show(.tasks) }
-                .keyboardShortcut("3", modifiers: .command)
             Button(AppModel.Section.people.title) { model.show(.people) }
-                .keyboardShortcut("4", modifiers: .command)
+                .keyboardShortcut("2", modifiers: .command)
             Divider()
             Button("Vorheriges Meeting") { model.stepMeeting(by: -1) }
                 .keyboardShortcut(.upArrow, modifiers: .command)
@@ -168,8 +157,9 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.downArrow, modifiers: .command)
                 .disabled(model.section != .meetings || model.selectedMeetingId == nil)
             Divider()
-            Button("Live-Fenster") { model.request(.live) }
+            Button("Live-Transkript") { if model.showsLive { model.showsLive = false } else { model.request(.live) } }
                 .keyboardShortcut("l", modifiers: .command)
+                .disabled(!model.isRecording)
             Button("Alle Meetings öffnen") { model.openMainWindow() }
                 .keyboardShortcut("o", modifiers: .command)
         }

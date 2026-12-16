@@ -343,7 +343,7 @@ struct ActionItemRow: View {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .strokeBorder(item.done ? Theme.accent : Theme.textTertiary.opacity(0.7), lineWidth: 1.5)
                     if item.done {
-                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.onColor)
                     }
                 }
                 .frame(width: 17, height: 17)
@@ -377,7 +377,7 @@ struct ActionItemRow: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, Platform.isMobile ? 9 : 0)
+        .padding(.vertical, Platform.isMobile ? 9 : 7)
         .frame(minHeight: Platform.isMobile ? 46 : 32)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

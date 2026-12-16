@@ -1,12 +1,10 @@
 #if os(iOS)
 import SwiftUI
 
-/// The tabs of the app, in the order of the Mac's sidebar. On the iPhone they sit in the tab bar, on a wide iPad
-/// they form a sidebar, as in Issues for GitHub.
+/// The tabs of the app. On the iPhone they sit in the tab bar, on a wide iPad they form a sidebar, as in Issues for
+/// GitHub.
 enum MobileTab: String, Hashable {
-    case inbox
     case meetings
-    case tasks
     case people
     case search
 }
@@ -46,7 +44,7 @@ final class MobileNavigation {
     }
     private var paths: [MobileTab: [Route]] = [:]
     var sheet: MobileSheet?
-    /// The recording screen, over everything else.
+    /// The running recording's transcript, as a sheet over everything else.
     var showsLive = false
     /// On a wide iPad a list and a meeting sit side by side; these are the meetings beside each list.
     var meetingInSplit: [MobileTab: String] = [:]
@@ -57,6 +55,8 @@ final class MobileNavigation {
     /// Whether the iPad's sidebar is on screen, with its own record button; the bar above the tab bar steps back
     /// meanwhile.
     var sidebarVisible = false
+    /// Choosing recordings from Files, asked for in the record bar.
+    var importing = false
     /// What is typed into the search tab's field.
     var searchQuery = ""
     /// Bumped to ask the search tab to put the cursor in its field (⌘K).
@@ -97,7 +97,7 @@ final class MobileNavigation {
 
     /// Opens a meeting where the user is: beside the list on a wide iPad, on top of the tab's stack otherwise.
     func open(meeting id: String) {
-        if regular, [.meetings, .inbox].contains(tab) {
+        if regular, tab == .meetings {
             setPath([], for: tab)
             meetingInSplit[tab] = id
         } else if case .meeting(id)? = path(for: tab).last {
@@ -127,22 +127,18 @@ final class MobileNavigation {
         self.regular = regular
         if regular {
             // A meeting pushed on the iPhone layout moves beside the list.
-            for listTab in [MobileTab.meetings, .inbox] {
-                if case .meeting(let id)? = path(for: listTab).first {
-                    meetingInSplit[listTab] = id
-                    setPath(Array(path(for: listTab).dropFirst()), for: listTab)
-                }
+            if case .meeting(let id)? = path(for: .meetings).first {
+                meetingInSplit[.meetings] = id
+                setPath(Array(path(for: .meetings).dropFirst()), for: .meetings)
             }
             if case .person(let id)? = path(for: .people).first {
                 personInSplit = id
                 setPath(Array(path(for: .people).dropFirst()), for: .people)
             }
         } else {
-            for listTab in [MobileTab.meetings, .inbox] {
-                if let id = meetingInSplit[listTab] {
-                    setPath([.meeting(id)] + path(for: listTab), for: listTab)
-                    meetingInSplit[listTab] = nil
-                }
+            if let id = meetingInSplit[.meetings] {
+                setPath([.meeting(id)] + path(for: .meetings), for: .meetings)
+                meetingInSplit[.meetings] = nil
             }
             if let id = personInSplit {
                 setPath([.person(id)] + path(for: .people), for: .people)
@@ -182,7 +178,7 @@ struct OpenRouteAction {
 
 extension EnvironmentValues {
     @Entry var openRoute = OpenRouteAction { _ in }
-    /// A wide iPad window: the sidebar, lists beside the meeting, and a meeting's facts and voices in a column.
+    /// A wide iPad window: the sidebar, and lists beside the meeting.
     /// An iPhone keeps its own layout even where it is wide, as a large one is in landscape.
     @Entry var wideLayout = false
 }

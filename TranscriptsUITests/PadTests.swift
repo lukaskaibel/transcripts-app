@@ -1,6 +1,6 @@
 import XCTest
 
-/// The iPad's own layout: the sidebar, lists with the meeting beside them, the inspector, and the live window.
+/// The iPad's own layout: the sidebar, lists with the meeting beside them, and the live transcript as a sheet.
 final class PadTests: AppTestCase {
     override func setUpWithError() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad layout")
@@ -17,18 +17,8 @@ final class PadTests: AppTestCase {
         wait(element("meeting-m-sync"))
         snapshot("iPad, meetings")
         element("meeting-m-sync").tap()
-        wait(labelled("Zusammenfassung"))
-        // The inspector beside the meeting, with a voice that has no name yet.
-        wait(labelled("Sprecher 4", type: .button))
-        snapshot("iPad, meeting with inspector")
-    }
-
-    func testInboxWithTheMeetingBeside() {
-        launch(["-mobile.tab", "inbox"])
-        wait(element("inbox.summary.m-sync"))
-        element("inbox.summary.m-sync").tap()
-        wait(labelled("Zusammenfassung"))
-        snapshot("iPad, inbox")
+        wait(element("voices.name"))
+        snapshot("iPad, meeting")
     }
 
     func testPeopleWithThePersonBeside() {
@@ -39,12 +29,13 @@ final class PadTests: AppTestCase {
         snapshot("iPad, people")
     }
 
-    func testTheLiveWindowShowsTheSummaryBeside() {
+    func testTheLiveTranscriptOpensAsASheet() {
         launch()
         element("record").tap()
         wait(element("live.stop"))
-        wait(labelled("Live-Zusammenfassung"))
         snapshot("iPad, recording")
+        app.segmentedControls.buttons["Bisher"].tap()
+        snapshot("iPad, recording, so far")
         element("live.close").tap()
         wait(element("live.open"))
         snapshot("iPad, recording in the sidebar")
@@ -58,7 +49,7 @@ final class PadTests: AppTestCase {
         wait(element("meeting-m-sync"))
         snapshot("iPad portrait, meetings")
         element("meeting-m-sync").tap()
-        wait(labelled("Zusammenfassung"))
+        wait(element("voices.name"))
         snapshot("iPad portrait, meeting")
     }
 

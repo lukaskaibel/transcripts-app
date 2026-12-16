@@ -244,7 +244,7 @@ public struct MeetingRow: Equatable, Identifiable, Sendable {
     public var speakers: [MeetingSpeaker]
     public var hasSummary: Bool
     public var pendingVoices: Int
-    /// When the summary was written, for "Neue Zusammenfassung" in the inbox.
+    /// When the summary was written, to tell whether the user has seen it.
     public var summaryCreatedAt: Date?
     /// The summary's first paragraph.
     public var summaryOverview: String?

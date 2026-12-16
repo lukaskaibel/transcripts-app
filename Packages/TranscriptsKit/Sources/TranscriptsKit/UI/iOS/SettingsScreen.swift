@@ -79,16 +79,13 @@ struct NamingSheet: View {
     var meetingId: String?
 
     var body: some View {
-        ScrollView {
-            NameVoicesPanel(meetingId: meetingId)
-        }
-        .background(Theme.panel)
-        .presentationDetents([.fraction(0.75), .large])
-        .presentationDragIndicator(.visible)
-        .onDisappear {
-            model.player.stop()
-            if case .naming = model.overlay { model.overlay = nil }
-        }
+        VoicesFlow(meetingId: meetingId, start: .next)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Theme.panel)
+            .onDisappear {
+                model.player.stop()
+                if case .naming = model.overlay { model.overlay = nil }
+            }
     }
 }
 #endif

@@ -61,34 +61,37 @@ model not even that.
 About half a minute after a call, the meeting is transcribed again in a careful second pass, the voices are told apart
 and named, and the summary is written: a short overview, the decisions, action items with owner and due day, open
 questions, and below them every topic of the meeting with what was said about it. Each part copies with one click, the
-action items as a checklist, ready to paste into a chat, a ticket or a note. *Summary* and *Transcript* in the toolbar
-switch between the two; play any line, set markers while recording, export as Markdown, or search every transcript
+action items as a checklist, ready to paste into a chat, a ticket or a note. The transcript follows on the same page;
+play any line, set markers while recording, export as Markdown, or search every transcript
 with ⌘K.
 
-The window is built like the Mac's own apps: a sidebar with today's calendar meetings and recordings, tomorrow's folded
-away and the latest meetings below; the meeting as a page; and its details and people in the inspector on the right
-(⌃⌘I). The inbox collects what a meeting leaves behind: a new summary and voices without a name.
+The window is one list, without a sidebar. The meeting that runs or starts within ten minutes stands in a box at the
+top, with who is invited and the buttons to join and to record it; below it are today's other meetings, and everything
+before by week and month, each with everyone who spoke as a circle in their own colour, as large as their part of
+the conversation; the meeting's page shows the same circles beside its title. The line under the title
+says how many voices have no name yet. *Today*, *People*, *Record* and the search sit at the bottom; your own circle at
+the top right opens the settings. A narrow window looks and works like the iPhone.
 
 ### It learns the voices
 
 Confirm a voice once and the app recognises that person in every later meeting. The People screen lists the voices
-waiting for a name, and the voice map shows all of them at once: every line is a dot, lines that sound alike sit
-close together. You see at a glance which voices the app could mix up, whose voice falls into two groups (another
-microphone), and which lines fit nobody.
+waiting for a name, and above them everyone stands where their voice lies: their circle, as large as the app has heard
+of them, with a few dots around it for how their lines scatter, and people who sound alike near each other. It is a
+picture rather than a chart; rest the pointer on someone and the others step back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Design/screenshots/people-dark.webp">
-  <img alt="The People screen: the voice map with a cluster of dots per person, and the voices waiting for confirmation below" src="Design/screenshots/people-light.webp">
+  <img alt="The People screen: everyone's circle where their voice lies, and the voices waiting for a name below" src="Design/screenshots/people-light.webp">
 </picture>
 
 ### "Is this Jonas?"
 
-After a meeting a quiet bar above the summary says how many voices have no name yet. *Name Voices…* asks about them
-one at a time, the way Photos asks about a face: a sample plays, with what the voice said, and the app says whom it
+After a meeting the line under its title says who was there and how many voices have no name yet. A click on them asks
+about one at a time, the way Photos asks about a face: a sample plays, with what the voice said, and the app says whom it
 thinks it is. *Yes* settles it (or Return); *Someone Else* lists the other guesses, the invitees and everyone known, a
-new name, you, or nobody in particular. To fix a single passage, click the speaker's name in the transcript: the menu
-names the voice, or with *Only This Passage* gives just those lines to someone else. Where the app isn't sure about some
-of a person's lines, an ⓘ next to them in the inspector opens *Who's Speaking?*: those lines in colour among the ones
+new name, you, or nobody in particular. To fix a single passage, click the speaker's name in the transcript: *Who says
+this?* plays the passage and gives it to someone else, or changes everything that voice said. Where the app isn't sure about some of a
+person's lines, an ⓘ next to them in the list of voices opens *Who's Speaking?*: those lines in colour among the ones
 around them, played one after another like lyrics, and the names to give them to.
 
 <picture>
@@ -100,8 +103,11 @@ around them, played one after another like lyrics, and the names to give them to
 
 The menu bar shows the time, or a warning when no sound comes in. Its menu has the time, the sound coming in and the
 last words heard, with big buttons to pause, stop and set a marker; nothing floats over your call. Nobody is named
-while you record: who is talking is settled after the meeting, from the whole recording. The live window shows the
-transcript as it is spoken, your own lines marked, a live summary if you like, and markers.
+while you record: who is talking is settled after the meeting, from the whole recording.
+
+In the window the recording waits in a bar at the bottom, like the song in Music, whatever page you are on. A click
+slides the live transcript up over the window: large words that fade in as they are spoken, your own lines marked. *So
+Far* shows a live summary if you like, and your notes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Design/screenshots/recording-dark.webp">
@@ -123,15 +129,14 @@ afterwards and names the ones it knows, just like the Mac. Speech recognition, v
 the device; only the transcript text goes to the summary service you choose.
 
 - **Record from anywhere.** On the iPhone, *Record* sits above the tab bar on every screen. While it records, that bar
-  shows the time, the level, pause and stop; a tap opens the live transcript with the time, the sound of the last
-  seconds and buttons to mark a moment, stop and pause in reach of the thumb. On the iPad the record button sits at the top of the sidebar,
-  as on the Mac. A phone call pauses the recording, and it carries on when the call ends.
-- **The same screens.** Inbox, Meetings (today as a day plan with a line for now, then every meeting by day), Action
-  Items, People with the voice map, and Search through every transcript. A planned meeting offers to record it, with
-  who's invited. A meeting has its summary, action items, speakers and transcript; play it back from any line.
-- **iPad like the Mac.** A sidebar, the list with the meeting beside it, and the facts and the voices in a column on the
-  right when there is room. The live window shows the live summary and the markers beside the transcript. With a
-  keyboard: ⌘R records, ⇧⌘P pauses, ⇧⌘M marks, ⌘K searches, ⌘1–⌘4 switch, ⌘[ goes back.
+  shows the time, the level, pause and stop; a tap opens the live transcript as a sheet, with the sound of the last
+  seconds and buttons to mark a moment, stop and pause in reach of the thumb. On the iPad the record button sits at the top of the sidebar.
+  A phone call pauses the recording, and it carries on when the call ends.
+- **The same screens.** Today with every meeting before it, People with the voice map, and Search through every
+  transcript. A planned meeting offers to record it, with who's invited. A meeting has its summary, action items
+  and transcript on one page; play it back from any line.
+- **Room on the iPad.** A sidebar, and the list with the meeting beside it. With a keyboard: ⌘R records, ⇧⌘P pauses,
+  ⇧⌘M marks, ⌘K searches, ⌘1 and ⌘2 switch, ⌘[ goes back.
 - **On the Lock Screen and in the Dynamic Island.** A running recording shows its title, a clock and the markers there,
   with buttons to pause, mark a moment and stop without opening the app. *Record a Meeting* starts one from Control
   Center, the Lock Screen, the Action Button, Siri or Shortcuts.
@@ -207,7 +212,7 @@ Summaries use Anthropic, OpenAI or Google (Ollama runs on the Mac only).
    lines sound like two voices shows both in the meeting; each can be played and given to someone on its own, which
    splits the speaker in the transcript.
 6. **Lines in the wrong place move.** When some lines of one speaker sound as clearly like another known person as an
-   automatic name needs, the app moves them there; the ⓘ next to the person in the meeting's inspector keeps them or
+   automatic name needs, the app moves them there; the ⓘ next to the person in the meeting's voices keeps them or
    moves them back. Moved lines count only as recognised speech, so a wrong move teaches nothing.
 7. **Unsure is said out loud.** A voice that may be one of a few people keeps its label until you settle it: *Name
    Voices* asks about the likeliest and lists the others first under *Someone Else*, and the summary reads "Speaker 2
@@ -275,15 +280,14 @@ interface is German. Add `-AppleLanguages "(fr)"` to see it in another language.
 | ⌘R | Start or stop recording |
 | ⇧⌘P | Pause or resume |
 | ⇧⌘M | Add a marker |
-| ⌘L | Live window |
+| ⌘L | Open or close the live transcript |
 | ⌘K | Search and commands |
-| ⌘1 – ⌘4 | Inbox / All Meetings / Action Items / People |
+| ⌘1 / ⌘2 | Today / People |
 | ⌘↑ / ⌘↓ | Previous / next meeting |
 | ⌘F | Find in the transcript |
 | Space | Play or pause the recording |
 | ⌘I | Import an audio or video file |
 | Return, Space, →, Esc | In *Name Voices*: yes, play the voice again, skip it, stop for now |
-| ⌃⌘I | Show or hide a meeting's details and people |
 | ⇧⌘C | Copy the meeting's summary |
 | ⌥⌘C | Copy the meeting's transcript |
 | ⌘[ | On the iPad: back |
@@ -294,14 +298,14 @@ interface is German. Add `-AppleLanguages "(fr)"` to see it in another language.
 cd Packages/TranscriptsKit && swift test
 ```
 
-188 tests with Swift Testing: transcript assembly, voice grouping, profiles, the re-check after corrections and moving
+271 tests with Swift Testing: transcript assembly, voice grouping, profiles, the re-check after corrections and moving
 misplaced lines, voice refinement, name evidence in all ten languages, the live line check, echo removal and the repair
 of old call tracks (on synthetic speech), the summary providers (with mocked HTTP), the summary's copied text, the database, audio files and the
 app's actions.
 
 The iPhone and iPad app has UI tests that run on the demo data in the simulator, on an iPhone and an iPad of their own
 (created on first use): every screen, recording and stopping, naming a voice, copying the action items, renaming,
-checking off a task, the settings, the first start. Each step leaves a screenshot in `build/test-results/`.
+the settings, the first start. Each step leaves a screenshot in `build/test-results/`.
 
 ```bash
 Tools/test-ios.sh            # iPhone and iPad
@@ -354,7 +358,7 @@ Packages/TranscriptsKit/      Everything else, as a Swift package
     Sync/                     iCloud sync with CKSyncEngine: change tracking, records, conflicts
     App/                      App model, settings, demo data, the app icon in any colours
     UI/                       SwiftUI views every platform shares: the meeting, people, settings, live transcript
-    UI/Mac/                   The Mac's windows: sidebar, menu bar, command palette
+    UI/Mac/                   The Mac's window, menu bar and command palette
     UI/iOS/                   iPhone and iPad: tabs and the iPad's sidebar, the screens around the shared views
     Support/                  Paths, formatting, the languages the app speaks
     AppIconPasses/            The app icon's grey passes that Settings › App-Icon colours (Tools/AppIcon/make.sh)
@@ -418,7 +422,7 @@ is in the private database of the user's iCloud account, in the zone `Transcript
 
 ## Good to know
 
-- The live window and the menu bar name nobody while you record; who said what is worked out after the meeting, from
+- The live transcript and the menu bar name nobody while you record; who said what is worked out after the meeting, from
   the whole recording, and the transcript shows it then.
 - Without any known voices, two people who sound very much alike can end up as one voice. Confirming a few voices
   fixes that for later meetings.

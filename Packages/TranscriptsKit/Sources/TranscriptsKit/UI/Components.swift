@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - People
 
-/// A round badge with initials, as Contacts draws one: grey, white letters. Unknown voices are a dashed ring.
+/// A round badge with initials, in the person's own quiet colour; the user's is grey. Unknown voices are a dashed ring.
 struct Avatar: View {
     enum Kind: Equatable {
         case person(name: String)
@@ -13,20 +13,27 @@ struct Avatar: View {
     var kind: Kind
     var size: CGFloat = 20
     var ring: Color? = nil
+    /// The user's grey as pale as everyone else's colour, where the circles are compared.
+    var isSoft = false
 
     var body: some View {
         ZStack {
             switch kind {
-            case .person(let name), .me(let name):
-                Circle().fill(Self.monogram)
-                Text(Self.initials(name))
-                    .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+            case .person(let name):
+                let tint = Theme.tint(for: name)
+                Circle().fill(tint.ground)
+                letters(name).foregroundStyle(tint.ink)
+            case .me(let name):
+                Circle().fill(isSoft ? AnyShapeStyle(Self.softGrey) : AnyShapeStyle(Self.monogram))
+                letters(name).foregroundStyle(isSoft ? Theme.textSecondary : .white)
             case .unknown:
+                if isSoft { Circle().fill(Theme.text.opacity(0.035)) }
                 Circle().strokeBorder(Theme.textTertiary, style: StrokeStyle(lineWidth: 1.2, dash: [2.4, 2.2]))
-                Text(verbatim: "?")
-                    .font(.system(size: size * 0.44, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.textTertiary)
+                if size >= 17 {
+                    Text(verbatim: "?")
+                        .font(.system(size: size * 0.44, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.textTertiary)
+                }
             }
         }
         .frame(width: size, height: size)
@@ -36,11 +43,23 @@ struct Avatar: View {
         .accessibilityHidden(true)
     }
 
+    /// The initials; in a small circle only the first, and in a tiny one none, where nobody could read them.
+    @ViewBuilder
+    private func letters(_ name: String) -> some View {
+        if size >= 11 {
+            let initials = Self.initials(name), isSmall = size < 17
+            Text(isSmall ? String(initials.prefix(1)) : initials)
+                .font(.system(size: size * (isSmall ? 0.5 : 0.38), weight: .semibold, design: .rounded))
+        }
+    }
+
     /// Contacts' grey, a little darker so the white letters read.
     private static let monogram = LinearGradient(
         colors: [Color(light: 0x9A9EA8, dark: 0x6E7079), Color(light: 0x7A7E88, dark: 0x55575F)],
         startPoint: .top, endPoint: .bottom
     )
+
+    private static let softGrey = Color(light: 0xE2E4E9, dark: 0x3E4047)
 
     static func initials(_ name: String) -> String {
         let parts = name.split(whereSeparator: { $0 == " " || $0 == "-" }).filter { !$0.isEmpty }
@@ -53,6 +72,60 @@ struct Avatar: View {
     /// "Sprecher 4" → "4", anything else → "?".
     static func number(_ label: String) -> String {
         label.split(separator: " ").last.flatMap { Int($0) }.map(String.init) ?? "?"
+    }
+}
+
+/// Avatars side by side, each a little over the one before.
+struct AvatarStack: View {
+    var kinds: [Avatar.Kind]
+    var size: CGFloat = 20
+    var limit = 4
+    /// What they lie on: a ring of it sets them apart.
+    var ground = Theme.panel
+
+    var body: some View {
+        let shown = kinds.count > limit ? limit - 1 : kinds.count
+        HStack(spacing: -size * 0.14) {
+            ForEach(Array(kinds.prefix(shown).enumerated()), id: \.offset) { _, kind in
+                Avatar(kind: kind, size: size).background(Circle().fill(ground).padding(-1.5))
+            }
+            if kinds.count > shown {
+                MoreBadge(count: kinds.count - shown, size: size).background(Circle().fill(ground).padding(-1.5))
+            }
+        }
+    }
+}
+
+/// The user's own circle: their initials, or a figure until they gave a name.
+struct ProfilePicture: View {
+    @Environment(AppModel.self) private var model
+    var size: CGFloat
+
+    var body: some View {
+        if let me = model.me, me.name != AppModel.defaultMyName || me.name.contains(" ") {
+            Avatar(kind: .me(name: me.name), size: size)
+        } else {
+            Image(systemName: "person.crop.circle")
+                .resizable()
+                .fontWeight(.light)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+/// "+3": the people there was no room for.
+private struct MoreBadge: View {
+    var count: Int
+    var size: CGFloat
+
+    var body: some View {
+        Text(verbatim: "+\(count)")
+            .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Theme.control))
+            .accessibilityHidden(true)
     }
 }
 
@@ -76,40 +149,6 @@ extension MeetingDetail {
     }
 }
 
-extension MeetingRow {
-    func avatarKinds(people: [String: Person]) -> [Avatar.Kind] {
-        speakers.map { speaker in
-            if let personId = speaker.personId, let person = people[personId] {
-                return person.isMe ? .me(name: person.name) : .person(name: person.name)
-            }
-            return speaker.isMe ? .me(name: Strings.me) : .unknown(label: speaker.label)
-        }
-    }
-}
-
-struct AvatarStack: View {
-    var kinds: [Avatar.Kind]
-    var size: CGFloat = 20
-    var limit = 4
-    var ring = Theme.panel
-
-    var body: some View {
-        HStack(spacing: 4) {
-            // Overlapping only as far as the initials stay readable.
-            HStack(spacing: -1) {
-                ForEach(Array(kinds.prefix(limit).enumerated()), id: \.offset) { _, kind in
-                    Avatar(kind: kind, size: size, ring: ring)
-                }
-            }
-            if kinds.count > limit {
-                Text("+\(kinds.count - limit)")
-                    .font(.small)
-                    .foregroundStyle(Theme.textTertiary)
-            }
-        }
-    }
-}
-
 // MARK: - Small pieces
 
 struct Chip<Content: View>: View {
@@ -123,18 +162,6 @@ struct Chip<Content: View>: View {
             .padding(.horizontal, 8)
             .frame(height: 20)
             .overlay(Capsule().stroke(Theme.chipBorder, lineWidth: 1))
-    }
-}
-
-struct DotChip: View {
-    var text: String
-    var color: Color
-
-    var body: some View {
-        Chip {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(text)
-        }
     }
 }
 
@@ -267,18 +294,6 @@ struct RecordingTime: View {
     }
 }
 
-/// A channel's level as `LevelBars`, in a view of its own: the level changes about twelve times a second.
-struct ChannelLevelBars: View {
-    let session: RecordingSession
-    var channel: Channel = .microphone
-    var color: Color = Theme.textSecondary
-    var height: CGFloat = 14
-
-    var body: some View {
-        LevelBars(level: channel == .microphone ? session.microphoneLevel : session.systemLevel, color: color, height: height)
-    }
-}
-
 /// Five bars that show a level between 0 and 1.
 struct LevelBars: View {
     var level: Float
@@ -344,7 +359,7 @@ struct MeetingGlyph: View {
                     .fill(Theme.warning)
                     .padding(size * 0.22)
             case .recording:
-                RecordingDot(size: size * 0.55, pulsing: false)
+                RecordingDot(size: size * 0.53, pulsing: false)
             case .failed:
                 Circle().fill(Theme.warning)
                 Text("!")
@@ -366,23 +381,6 @@ extension MeetingRow {
         case .failed: .failed
         case .ready: hasSummary ? .summarized : .transcribed
         }
-    }
-}
-
-/// A heading over a group of rows, as in Mail's lists: plain text, no bar.
-struct SectionHeader: View {
-    var title: String
-    var count: Int?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title).font(.uiSemibold)
-            if let count { Text("\(count)").foregroundStyle(Theme.textTertiary) }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 32)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -525,53 +523,6 @@ struct WindowReader: NSViewRepresentable {
     }
 }
 #endif
-
-/// The sound of the last seconds as bars, newest on the right, as Voice Memos draws a recording. It reads the level
-/// itself on every tick and keeps its own short history, so the view around it doesn't redraw for every change; the
-/// bars are drawn in one canvas, not as a view each.
-struct LevelWaveform: View {
-    var level: () -> Float
-    var bars = 60
-    var color: Color = Theme.recording
-    var height: CGFloat = 40
-    var barWidth: CGFloat = 3
-    var spacing: CGFloat = 2
-    /// Off while paused: the bars stand still.
-    var running = true
-    @State private var history = History()
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.08, paused: !running)) { timeline in
-            let samples = history.samples(at: timeline.date, count: bars, running: running, level: level)
-            Canvas { context, size in
-                for (index, value) in samples.enumerated() {
-                    let barHeight = max(barWidth, height * CGFloat(value))
-                    let bar = CGRect(x: CGFloat(index) * (barWidth + spacing), y: (size.height - barHeight) / 2, width: barWidth, height: barHeight)
-                    let opacity = 0.3 + 0.7 * Double(index) / Double(max(bars - 1, 1))
-                    context.fill(Path(roundedRect: bar, cornerRadius: barWidth / 2), with: .color(color.opacity(opacity)))
-                }
-            }
-            .frame(width: CGFloat(bars) * (barWidth + spacing) - spacing, height: height)
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// The last levels, newest last. A class, so that taking a sample doesn't make the view draw a second time.
-    private final class History {
-        private var levels: [Float] = []
-        private var sampledAt: Date?
-
-        /// One new sample per tick of the timeline; the view drawing again within a tick takes none.
-        func samples(at date: Date, count: Int, running: Bool, level: () -> Float) -> [Float] {
-            if running, date != sampledAt {
-                sampledAt = date
-                levels.append(min(max(level(), 0), 1))
-                if levels.count > count { levels.removeFirst(levels.count - count) }
-            }
-            return Array(repeating: 0, count: max(0, count - levels.count)) + levels
-        }
-    }
-}
 
 /// Buttons in a row that wrap onto the next line when the screen is narrow.
 struct FlowRow<Content: View>: View {

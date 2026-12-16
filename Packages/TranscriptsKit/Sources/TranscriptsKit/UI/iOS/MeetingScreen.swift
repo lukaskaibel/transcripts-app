@@ -1,8 +1,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// One meeting: the same sections as on the Mac, in the same order. On a wide iPad the facts and the voices stand
-/// in a column beside it, as in the Mac's inspector; on the iPhone they sit between the summary and the transcript.
+/// One meeting: the same page as on the Mac, with its buttons in the navigation bar and the player at the bottom.
 struct MeetingScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(MobileNavigation.self) private var navigation
@@ -14,11 +13,7 @@ struct MeetingScreen: View {
     @State private var draftTitle = ""
     /// The title in the bar only once the big one has scrolled away, as in Apple's own apps.
     @State private var scrolledPastTitle = false
-    @State private var width: CGFloat = 0
-    @State private var tab: MeetingTab?
-
-    /// The facts and the voices beside the meeting where there is room for both, as on the Mac.
-    private var inspectorBeside: Bool { wide && width >= 760 }
+    @State private var showsVoices = false
 
     /// The meeting's detail, once the model reads this meeting.
     private var detail: MeetingDetail? {
@@ -28,7 +23,7 @@ struct MeetingScreen: View {
     var body: some View {
         Group {
             if let detail {
-                content(detail)
+                article(detail)
             } else if model.row(for: meetingId) == nil {
                 MobileEmptyState(systemImage: "trash", title: String(localized: "Meeting gelöscht"), message: String(localized: "Dieses Meeting gibt es nicht mehr."))
             } else {
@@ -36,7 +31,6 @@ struct MeetingScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(Theme.panel)
         .navigationTitle(scrolledPastTitle || detail == nil ? (detail?.meeting.title ?? model.row(for: meetingId)?.meeting.title ?? "") : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -66,54 +60,15 @@ struct MeetingScreen: View {
         if model.selectedMeetingId != meetingId { model.selectedMeetingId = meetingId }
     }
 
-    @ViewBuilder
-    private func content(_ detail: MeetingDetail) -> some View {
-        if inspectorBeside {
-            HStack(spacing: 0) {
-                article(detail)
-                Rectangle().fill(Theme.rowSeparator).frame(width: 1).ignoresSafeArea(edges: .bottom)
-                Inspector(detail: detail)
-                    .frame(width: 300)
-                    .background(Theme.panel)
-            }
-        } else {
-            article(detail)
-        }
-    }
-
     private func article(_ detail: MeetingDetail) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    titleBlock(detail)
-                    StatusBanner(detail: detail)
-                    VoicesBanner(detail: detail)
-                    Picker("Ansicht", selection: tabBinding(detail)) {
-                        Text("Zusammenfassung").tag(MeetingTab.summary)
-                        Text("Transkript").tag(MeetingTab.transcript)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .accessibilityIdentifier("meeting.tab")
-                    .padding(.bottom, 22)
-                    switch tabBinding(detail).wrappedValue {
-                    case .summary:
-                        SummarySection(detail: detail)
-                        if !inspectorBeside, (detail.speakersSettled && !detail.speakers.isEmpty) || !detail.markers.isEmpty || !detail.meeting.attendees.isEmpty {
-                            InspectorContent(detail: detail, showsTimeFacts: false)
-                                .padding(16)
-                                .cardStyle(radius: 16)
-                                .padding(.bottom, 32)
-                        }
-                    case .transcript:
-                        TranscriptSection(detail: detail)
-                    }
-                }
-                .padding(.horizontal, wide ? 36 : 20)
-                .padding(.top, 12)
-                .padding(.bottom, 32)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
+                MeetingPage(detail: detail, showsVoices: $showsVoices)
+                    .padding(.horizontal, wide ? 36 : 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, 32)
+                    .frame(maxWidth: 720, alignment: .leading)
+                    .frame(maxWidth: .infinity)
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top > 56
@@ -122,7 +77,6 @@ struct MeetingScreen: View {
             }
             .onChange(of: model.focusedSegmentId, initial: true) { _, id in
                 guard let id else { return }
-                tab = .transcript
                 Task {
                     try? await Task.sleep(for: .milliseconds(350))
                     withAnimation(Theme.spring) { proxy.scrollTo(id, anchor: .center) }
@@ -130,7 +84,8 @@ struct MeetingScreen: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.player.meetingId == detail.meeting.id {
+            // A voice sample has its own button; the bar is for playing the meeting.
+            if model.player.meetingId == detail.meeting.id, !showsVoices, model.player.stopAt == nil {
                 MobilePlayerBar()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -139,34 +94,6 @@ struct MeetingScreen: View {
         .onChange(of: detail.summary?.createdAt, initial: true) { _, written in
             if let written { model.markSummaryRead(detail.meeting.id, written: written) }
         }
-        .showsSummaryWhenItArrives(detail, tab: tabBinding(detail))
-    }
-
-    /// The tab chosen here, or until then the one the meeting starts on.
-    private func tabBinding(_ detail: MeetingDetail) -> Binding<MeetingTab> {
-        Binding(get: { tab ?? MeetingTab.initial(for: detail) }, set: { tab = $0 })
-    }
-
-    private func titleBlock(_ detail: MeetingDetail) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(detail.meeting.title)
-                .font(.pageTitle)
-                .foregroundStyle(Theme.text)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text(metaLine(detail))
-                .font(.ui)
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .padding(.bottom, 20)
-    }
-
-    private func metaLine(_ detail: MeetingDetail) -> String {
-        var parts = [TimeFormat.meetingLine(start: detail.meeting.startedAt, duration: detail.meeting.duration)]
-        if let source = detail.meeting.source { parts.append(source) }
-        if detail.meeting.origin == .importedFile { parts.append(String(localized: "Importiert", comment: "the meeting comes from an imported audio file")) }
-        return parts.joined(separator: " · ")
     }
 
     @ToolbarContentBuilder
@@ -174,11 +101,7 @@ struct MeetingScreen: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if AudioArchiver.hasAudio(meetingId: meetingId), detail?.meeting.status == .ready || detail?.meeting.status == .failed {
                 Button {
-                    if model.player.meetingId == meetingId {
-                        model.player.toggle()
-                    } else {
-                        Task { await model.player.play(meetingId: meetingId, from: 0) }
-                    }
+                    model.togglePlayback(of: meetingId)
                 } label: {
                     Image(systemName: model.player.meetingId == meetingId && model.player.isPlaying ? "pause.fill" : "play.fill")
                 }
@@ -190,8 +113,8 @@ struct MeetingScreen: View {
                     draftTitle = detail?.meeting.title ?? ""
                     renaming = true
                 }
-                if let detail, detail.meeting.status == .ready, detail.speakers.contains(where: { $0.isWorthAsking(among: detail.speakers) }) {
-                    Button(String(localized: "Stimmen benennen …", comment: "button: name the voices of a meeting one after another"), systemImage: "person.wave.2") { model.startNaming(meetingId) }
+                if let detail, detail.speakersSettled, !detail.speakers.isEmpty {
+                    Button(String(localized: "Stimmen …", comment: "menu: everyone who spoke in the meeting, to name or change them"), systemImage: "person.wave.2") { showsVoices = true }
                 }
                 Divider()
                 MeetingMenuItems(meetingId: meetingId) { deleting = true }

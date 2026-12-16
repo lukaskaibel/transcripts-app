@@ -52,6 +52,23 @@ public struct LiveLine: Identifiable, Equatable, Sendable {
     public var end: Double
     public var text: String
     public var isPartial: Bool
+    /// The same while a line is being spoken and once it is final, so the transcript on screen carries on with the line
+    /// instead of taking one away and putting another in its place.
+    public var flow: String
+    /// Its words were on screen already, as part of the utterance before it was split between two voices.
+    public var wasShown = false
+
+    public init(id: String, speakerKey: String, channel: Channel, start: Double, end: Double, text: String, isPartial: Bool, flow: String? = nil, wasShown: Bool = false) {
+        self.id = id
+        self.speakerKey = speakerKey
+        self.channel = channel
+        self.start = start
+        self.end = end
+        self.text = text
+        self.isPartial = isPartial
+        self.flow = flow ?? "line-\(id)"
+        self.wasShown = wasShown
+    }
 }
 
 /// A voice heard so far in the running meeting.
@@ -504,9 +521,14 @@ public final class RecordingSession {
             // The live transcriber counts from where this recording started.
             let start = time + offset
             let key = channel == .microphone ? MeetingSpeaker.meKey : (currentSystemKey ?? "S?")
-            partials[channel] = LiveLine(id: "partial-\(channel.rawValue)", speakerKey: key, channel: channel, start: start, end: start, text: text, isPartial: true)
+            if partials[channel] == nil || utterances[channel]?.start != start {
+                utteranceCount += 1
+                utterances[channel] = Utterance(start: start, flow: "utterance-\(utteranceCount)")
+            }
+            partials[channel] = LiveLine(id: "partial-\(channel.rawValue)", speakerKey: key, channel: channel, start: start, end: start, text: text, isPartial: true, flow: utterances[channel]?.flow)
         case .silence(let channel):
             partials[channel] = nil
+            utterances[channel] = nil
         case .final(let channel, let from, let to, let text, let speaker, let embedding, let voice):
             let start = from + offset, end = to + offset
             partials[channel] = nil
@@ -534,13 +556,28 @@ public final class RecordingSession {
             if isEcho(channel: channel, text: text, start: start, end: end) || soundsLikeTheCall(channel: channel, voice: voice) { return }
             addVoiceIfNeeded(key, channel: channel, speech: end - start)
             let segment = try? database.appendSegment(Segment(meetingId: meetingId, speakerKey: key, channel: channel, start: start, end: end, text: text))
-            let line = LiveLine(id: "\(segment?.id ?? Int64(lines.count))", speakerKey: key, channel: channel, start: start, end: end, text: text, isPartial: false)
+            // The first line of an utterance carries on as the line that was being spoken.
+            let utterance = utterances[channel].flatMap { start >= $0.start - 0.5 ? $0 : nil }
+            let line = LiveLine(id: "\(segment?.id ?? Int64(lines.count))", speakerKey: key, channel: channel, start: start, end: end, text: text, isPartial: false,
+                                flow: utterance?.isTaken == false ? utterance?.flow : nil, wasShown: utterance?.isTaken == true)
+            utterances[channel]?.isTaken = true
             let index = lines.lastIndex { $0.start <= start }.map { $0 + 1 } ?? 0
             lines.insert(line, at: index)
             if channel == .system { nameVoice(key) }
             lookForNames()
         }
     }
+
+    /// What is being said on a channel right now, or was last: the line it shows as.
+    private struct Utterance {
+        var start: Double
+        var flow: String
+        /// A final line has taken its place on screen.
+        var isTaken = false
+    }
+
+    private var utterances: [Channel: Utterance] = [:]
+    private var utteranceCount = 0
 
     private var currentSystemKey: String?
     private var diarizerKeys: [String: String] = [:]
@@ -804,5 +841,46 @@ extension RecordingSession {
         ]
         partials = [.system: LiveLine(id: "partial-system", speakerKey: "S2", channel: .system, start: 740, end: 740, text: texts[5], isPartial: true)]
         markers = [LiveMarker(id: 1, time: 662, text: texts[6])]
+        if UserDefaults.standard.bool(forKey: "demo.talk") { keepTalking(german: german) }
+    }
+
+    /// The demo goes on talking (`-demo.talk YES`), a few words at a time as the speech recognition hands them over, to
+    /// see the live transcript move.
+    private func keepTalking(german: Bool) {
+        let sentences = german ? [
+            "Genau, das war der Punkt mit dem Import. Dafür bräuchten wir mindestens noch jemanden aus dem Backend, und der ist gerade im Urlaub.",
+            "Dann machen wir das im nächsten Sprint. Ich schreibe es auf und kläre vorher mit Miriam, was wirklich gebraucht wird.",
+            "Was den PDF-Export angeht: Die Tabellen sind das Problem. Ab ungefähr vierzig Seiten wird das Rendering so langsam, dass der Server abbricht.",
+            "Kannst du das bis Mittwoch schaffen?",
+            "Ja, Mittwoch passt. Donnerstag könnte Thomas dann schon testen.",
+        ] : [
+            "Right, that was the point about the import. We'd need at least one more person from the backend team, and they're on vacation right now.",
+            "Then we do it next sprint. I'll write it down and check with Miriam what we really need first.",
+            "About the PDF export: the tables are the problem. From around forty pages on, rendering gets so slow that the server gives up.",
+            "Can you do that by Wednesday?",
+            "Yes, Wednesday works. Thomas could start testing on Thursday then.",
+        ]
+        Task { [weak self] in
+            var time = 754.0, index = 0
+            self?.handle(.final(channel: .system, start: 740, end: 752, text: self?.partials[.system]?.text ?? "", speaker: nil, embedding: nil, voice: nil))
+            while let self, self.state == .recording || self.state == .paused {
+                let words = sentences[index % sentences.count].split(separator: " ")
+                let channel: Channel = index % 5 == 4 ? .microphone : .system
+                let start = time
+                var said = 0
+                while said < words.count {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    time += 1.5
+                    self.elapsed = time
+                    said = min(words.count, said + Int.random(in: 3...6))
+                    self.handle(.partial(channel: channel, start: start, text: words.prefix(said).joined(separator: " ")))
+                }
+                try? await Task.sleep(for: .seconds(0.8))
+                self.handle(.final(channel: channel, start: start, end: time, text: words.joined(separator: " "), speaker: nil, embedding: nil, voice: nil))
+                try? await Task.sleep(for: .seconds(0.7))
+                time += 1.5
+                index += 1
+            }
+        }
     }
 }

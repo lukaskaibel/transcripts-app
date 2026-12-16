@@ -186,7 +186,7 @@ private func line(of base: [Float], alike: Float = 0.85, seed: Int) -> [Float] {
 }
 
 @Suite struct NamingTests {
-    @MainActor @Test func voicesOfTheOpenMeetingComeFirst() throws {
+    @MainActor @Test func theNewestVoicesComeFirst() throws {
         let database = try AppDatabase.inMemory()
         let model = AppModel(database: database, settings: AppSettings(defaults: UserDefaults(suiteName: "TranscriptsTests-\(UUID().uuidString)")!), secrets: MemorySecretStore(), isDemo: true)
         for (id, day) in [("old", -2.0), ("new", -1.0)] {
@@ -195,7 +195,6 @@ private func line(of base: [Float], alike: Float = 0.85, seed: Int) -> [Float] {
                                            speakers: [MeetingSpeaker(meetingId: id, key: "S1", label: "Sprecher 1", talkTime: 10)])
         }
         #expect(model.voicesToName().map(\.speaker.meetingId) == ["new", "old"])
-        #expect(model.voicesToName(first: "old").map(\.speaker.meetingId) == ["old", "new"])
         model.ignoreVoice(try #require(try database.detail(of: "old")?.speakers.first))
         #expect(model.voicesToName().map(\.speaker.meetingId) == ["new"])
     }

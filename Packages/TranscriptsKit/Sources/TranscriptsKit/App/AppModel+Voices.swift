@@ -101,12 +101,9 @@ extension AppModel {
 
     // MARK: Naming voices one after another
 
-    /// Voices still without a name, worth asking about (a cough or a single "ja" is not): those of
-    /// `meetingId` first, the rest newest meeting first.
-    public func voicesToName(first meetingId: String? = nil) -> [VoiceReview] {
-        let all = (try? database.voiceReviews(limit: 200)) ?? []
-        guard let meetingId else { return all }
-        return all.filter { $0.speaker.meetingId == meetingId } + all.filter { $0.speaker.meetingId != meetingId }
+    /// Voices still without a name, worth asking about (a cough or a single "ja" is not), newest meeting first.
+    public func voicesToName() -> [VoiceReview] {
+        (try? database.voiceReviews(limit: 200)) ?? []
     }
 
     public func startNaming(_ meetingId: String? = nil) {

@@ -90,8 +90,8 @@ final class DebugRemote {
         case "select":
             model.select(argument.isEmpty ? nil : argument)
         case "section":
-            // section inbox|meetings|tasks|people
-            model.show(["inbox": .inbox, "tasks": .tasks, "people": .people][argument] ?? .meetings)
+            // section meetings|people
+            model.show(argument == "people" ? .people : .meetings)
         case "back":
             model.selectedMeetingId = nil
         case "palette":
@@ -111,8 +111,23 @@ final class DebugRemote {
             model.startDemoRecording()
             model.request(.live)
         case "record":
-            // The demo's recording without the live window, for the menu bar while recording.
+            // The demo's recording with the live page closed.
             model.startDemoRecording()
+        case "finishing":
+            // finishing <meeting> <fraction>: as if its recording had just ended; a fraction of 1 means finished.
+            let bits = argument.split(separator: " ").map(String.init)
+            guard bits.count == 2, let fraction = Double(bits[1]) else { break }
+            model.processingMeetingId = fraction < 1 ? bits[0] : nil
+            try? model.database.update(meetingId: bits[0]) { meeting in
+                meeting.status = fraction < 1 ? .processing : .ready
+                meeting.progress = fraction
+            }
+        case "closelive":
+            model.showsLive = false
+        case "resize":
+            // resize <width> <height>: the main window's content.
+            let bits = argument.split(separator: " ").compactMap { Double($0) }
+            if bits.count == 2 { mainWindow?.setContentSize(NSSize(width: bits[0], height: bits[1])) }
         case "micproblem":
             model.recording?.showMicrophoneProblem(argument == "silent" ? .silent : (argument == "nosignal" ? .noSignal : nil))
         case "stoplive":
@@ -182,12 +197,27 @@ final class DebugRemote {
                 sendKey(characters: characters, code: code, modifiers: modifiers)
             }
         case "clickid":
-            // clickid <id>: clicks the middle of a view marked with `debugFrame`.
-            guard let (window, frame) = DebugFrames.locate(argument) else {
+            // clickid <id> [x]: clicks a view marked with `debugFrame`, in its middle or at that fraction of its width.
+            let bits = argument.split(separator: " ").map(String.init)
+            guard let id = bits.first, let (window, frame) = DebugFrames.locate(id) else {
                 log("clickid: \(argument) not on screen; visible: \(DebugFrames.visibleIds.joined(separator: " "))")
                 return
             }
-            click(in: window, at: NSPoint(x: frame.midX, y: frame.midY))
+            let fraction = bits.count > 1 ? Double(bits[1]) ?? 0.5 : 0.5
+            click(in: window, at: NSPoint(x: frame.minX + frame.width * fraction, y: frame.midY))
+        case "hoverid":
+            // hoverid <id>: rests the pointer on a view marked with `debugFrame`, for that window only.
+            guard let (window, frame) = DebugFrames.locate(argument) else { return log("hoverid: \(argument) not on screen") }
+            if let event = NSEvent.mouseEvent(
+                with: .mouseMoved, location: NSPoint(x: frame.midX, y: frame.midY), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+            ) {
+                var view = window.contentView?.hitTest(event.locationInWindow)
+                while let current = view {
+                    current.trackingAreas.compactMap { $0.owner as? NSResponder }.forEach { $0.mouseMoved(with: event) }
+                    view = current.superview
+                }
+            }
         case "ids":
             log("ids: \(DebugFrames.visibleIds.joined(separator: " "))")
         case "responder":
@@ -297,12 +327,15 @@ final class DebugRemote {
         panels.append(panel)
     }
 
+    private var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }
+    }
+
     /// Renders a window's content into a PNG, without touching the screen.
     private func snapshot(window name: String, name file: String, frame: Bool = false) {
         let window: NSWindow?
         switch name {
-        case "main": window = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true || $0.title == "Transcripts" && $0.styleMask.contains(.titled) && $0.frame.width > 800 }
-        case "live": window = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("live") == true || $0.title == "Aufnahme" }
+        case "main": window = mainWindow
         case "settings": window = NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true || $0.identifier?.rawValue.contains("settings") == true || $0.title.contains("Allgemein") || $0.title.contains("KI") || $0.title.contains("Aufnahme") && $0.frame.width < 800 || $0.title.contains("Transkription") || $0.title.contains("Stimmen") }
         case "sheet": window = NSApp.windows.first { $0.isSheet && $0.isVisible }
         default: window = NSApp.windows.first { $0.title == name }

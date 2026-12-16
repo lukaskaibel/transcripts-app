@@ -28,14 +28,14 @@ struct CommandPalette: View {
             model.isRecording
                 ? Entry(id: "stop", kind: .command, title: String(localized: "Aufnahme beenden"), systemImage: "stop.circle", shortcut: "⌘R") { Task { await model.stopRecording() } }
                 : Entry(id: "record", kind: .command, title: String(localized: "Aufnahme starten"), systemImage: "record.circle", shortcut: "⌘R") { Task { await model.startRecording() } },
-            Entry(id: "live", kind: .command, title: String(localized: "Live-Fenster öffnen"), systemImage: "waveform", shortcut: "⌘L") { model.request(.live) },
-            Entry(id: "inbox", kind: .command, title: AppModel.Section.inbox.title, systemImage: "tray", shortcut: "⌘1") { model.show(.inbox) },
-            Entry(id: "meetings", kind: .command, title: String(localized: "Alle Meetings"), systemImage: "list.bullet.rectangle", shortcut: "⌘2") { model.select(nil) },
-            Entry(id: "tasks", kind: .command, title: AppModel.Section.tasks.title, systemImage: "checkmark.circle", shortcut: "⌘3") { model.show(.tasks) },
-            Entry(id: "people", kind: .command, title: AppModel.Section.people.title, systemImage: "person.2", shortcut: "⌘4") { model.show(.people) },
+            Entry(id: "meetings", kind: .command, title: String(localized: "Heute"), systemImage: "waveform", shortcut: "⌘1") { model.select(nil) },
+            Entry(id: "people", kind: .command, title: AppModel.Section.people.title, systemImage: "person.2", shortcut: "⌘2") { model.show(.people) },
             Entry(id: "settings", kind: .command, title: String(localized: "Einstellungen"), systemImage: "slider.horizontal.3", shortcut: "⌘,") { openSettings() },
         ]
         var available = commands
+        if model.isRecording {
+            available.insert(Entry(id: "live", kind: .command, title: String(localized: "Live-Transkript"), systemImage: "quote.bubble", shortcut: "⌘L") { model.request(.live) }, at: 1)
+        }
         if let detail = model.detail, model.section == .meetings, model.canResume(detail.meeting) {
             available.insert(Entry(id: "resume", kind: .command, title: String(localized: "Weiter aufnehmen"), detail: detail.meeting.title, systemImage: "record.circle", shortcut: "⇧⌘R") {
                 Task { await model.resumeRecording(detail.meeting.id) }
@@ -119,7 +119,7 @@ struct CommandPalette: View {
                 }
             }
         }
-        .frame(width: 620)
+        .frame(maxWidth: 620)
         // Like Spotlight: a glass panel over the window.
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: Theme.shadow, radius: 24, y: 12)

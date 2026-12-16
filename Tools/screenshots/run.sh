@@ -3,11 +3,11 @@
 #   Tools/screenshots/run.sh [command-file]
 # The commands (see DebugRemote.swift) come from the given file, or a standard tour.
 # Works while the screen is locked: the app draws into images itself. BACKGROUND=1 starts it without taking the focus
-# (for working on the Mac meanwhile).
+# (for working on the Mac meanwhile). APP=<path> takes a copy built elsewhere, WINDOW="900 780" another window size.
 set -e
 cd "$(dirname "$0")/../.."
 out=build/screens/out
-app=build/DerivedData/Build/Products/Debug/Transcripts.app
+app=${APP:-build/DerivedData/Build/Products/Debug/Transcripts.app}
 mkdir -p "$out"
 rm -f "$out"/*.png(N) "$out"/debug.log
 
@@ -23,7 +23,7 @@ cmd=build/screens/cmd
 : > "$cmd"
 # Without the windows of the last run (a live window left open would end up in the pictures).
 open ${BACKGROUND:+-g} -n "$app" --args -demo YES -debugCommandFile "$PWD/$cmd" -debugOutput "$PWD/$out" ${=DEMO_ARGS} \
-  -ApplePersistenceIgnoreState YES "-NSWindow Frame MainWindow" "100 80 1280 820 0 0 1512 949"
+  -ApplePersistenceIgnoreState YES "-NSWindow Frame MainWindow" "100 80 ${WINDOW:-900 780} 0 0 1512 949"
 sleep 3
 
 send() { echo "$1" >> "$cmd"; sleep ${2:-1.2}; }
@@ -64,7 +64,7 @@ else
   send "settings ai" 2
   send "snapwindow settings 06-settings-ai"
   send "live" 2
-  send "snapwindow live 07-live"
+  send "snap 07-live"
   send "menubar" 1.5
   send "snapwindow MenuBar 08-menubar"
   send "windows"

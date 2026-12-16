@@ -23,16 +23,12 @@ struct WeakModel: @unchecked Sendable {
 @Observable
 public final class AppModel {
     public enum Section: Hashable, Sendable {
-        case inbox
         case meetings
-        case tasks
         case people
 
         public var title: String {
             switch self {
-            case .inbox: String(localized: "Eingang", comment: "sidebar: what waits for the user after their meetings")
             case .meetings: String(localized: "Meetings")
-            case .tasks: String(localized: "Aufgaben")
             case .people: String(localized: "Personen")
             }
         }
@@ -160,7 +156,7 @@ public final class AppModel {
     public internal(set) var reviews: [VoiceReview] = []
     public internal(set) var detail: MeetingDetail?
     public internal(set) var upcoming: [UpcomingMeeting] = []
-    /// Today's and tomorrow's calendar meetings, also those already over, for the day plan in the sidebar.
+    /// Today's and tomorrow's calendar meetings, also those already over, for the start page.
     public internal(set) var agendaEvents: [UpcomingMeeting] = []
     /// Everyone's voice as the app knows it now, rebuilt after every change (see `refreshVoices`).
     public internal(set) var voiceLibrary = VoiceLibrary()
@@ -177,7 +173,10 @@ public final class AppModel {
             if player.meetingId != selectedMeetingId { player.stop() }
         }
     }
-    /// Where "Zurück" leads from a meeting that was opened from the inbox, the tasks or the people.
+    /// The running recording's transcript is up, over everything else in the main window (the Mac; iPhone and iPad
+    /// keep it in their navigation).
+    public var showsLive = false
+    /// Where "Zurück" leads from a meeting that was opened from the people.
     public internal(set) var backSection: Section?
     public var overlay: Overlay?
     /// A person whose sheet should open (from a voice that sounds like them, or the debug remote).
@@ -192,7 +191,9 @@ public final class AppModel {
 
     // MARK: Recording and processing
 
-    public internal(set) var recording: RecordingSession?
+    public internal(set) var recording: RecordingSession? {
+        didSet { if recording == nil { showsLive = false } }
+    }
     public internal(set) var processingMeetingId: String?
     public internal(set) var liveSummary: LiveSummary?
     public internal(set) var liveSummaryError: String?
@@ -277,6 +278,7 @@ public final class AppModel {
             onError: { error in Log.app.error("People observation failed: \(error.localizedDescription)") },
             onChange: { [weak self] value in
                 MainActor.assumeIsolated {
+                    Theme.assignTints(to: value.0.map(\.person))
                     self?.peopleStats = value.0
                     self?.reviews = value.1
                 }
@@ -331,21 +333,6 @@ public final class AppModel {
         rows.first { $0.id == meetingId }
     }
 
-    /// Meetings grouped by day for the list, newest first.
-    public var groupedRows: [(title: String, rows: [MeetingRow])] {
-        var groups: [(String, [MeetingRow])] = []
-        let calendar = Calendar.current
-        for row in rows {
-            let title = TimeFormat.dayTitle(row.meeting.startedAt)
-            if let last = groups.last, let first = last.1.first, calendar.isDate(first.meeting.startedAt, inSameDayAs: row.meeting.startedAt) {
-                groups[groups.count - 1].1.append(row)
-            } else {
-                groups.append((title, [row]))
-            }
-        }
-        return groups
-    }
-
     // MARK: Window and toasts
 
     public func request(_ window: WindowRequest) {
@@ -388,14 +375,16 @@ public final class AppModel {
             backSection = section
         }
         section = .meetings
+        showsLive = false
         selectedMeetingId = meetingId
         requestNavigation(meetingId.map(NavigationRequest.meeting) ?? .section(.meetings))
     }
 
-    /// Shows the inbox, the tasks or the people.
+    /// Shows the people, or the start page.
     public func show(_ section: Section) {
         guard section != .meetings else { return select(nil) }
         backSection = nil
+        showsLive = false
         self.section = section
         requestNavigation(.section(section))
     }
@@ -406,8 +395,9 @@ public final class AppModel {
         navigationRequestCount += 1
     }
 
-    /// From a meeting back to where it was opened.
+    /// From a meeting back to where it was opened, and from the people back to the start page.
     public func goBack() {
+        guard section == .meetings else { return select(nil) }
         let target = backSection
         backSection = nil
         selectedMeetingId = nil

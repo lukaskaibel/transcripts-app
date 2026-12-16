@@ -26,7 +26,8 @@ struct SearchScreen: View {
                             model.focusedSegmentId = nil
                             navigation.open(meeting: row.id)
                         } label: {
-                            MobileMeetingRow(row: row, showsDay: true)
+                            HomeRow(row: row, time: "\(TimeFormat.compactDay(row.meeting.startedAt)), \(TimeFormat.time(row.meeting.startedAt))", model: model)
+                                .padding(.horizontal, 20)
                         }
                         .buttonStyle(RowButtonStyle())
                         .listRowInsets(EdgeInsets())
@@ -43,7 +44,8 @@ struct SearchScreen: View {
                         Button {
                             navigation.open(person: stats.person.id)
                         } label: {
-                            MobilePersonRow(stats: stats)
+                            PersonRow(stats: stats)
+                                .padding(.horizontal, 20)
                         }
                         .buttonStyle(RowButtonStyle())
                         .listRowInsets(EdgeInsets())

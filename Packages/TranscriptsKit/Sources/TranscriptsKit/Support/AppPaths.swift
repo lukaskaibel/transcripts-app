@@ -110,6 +110,11 @@ public enum Strings {
         names.formatted(.list(type: .or).locale(AppLocale.current))
     }
 
+    /// "Anna", "Anna und Thomas", "Anna, Thomas und Jonas", in the interface's language.
+    public static func list(_ parts: [String]) -> String {
+        parts.formatted(.list(type: .and).locale(AppLocale.current))
+    }
+
     /// A stored reason for a suggestion in the interface's language: "Stimme ähnlich wie in 2 früheren Meetings"
     /// becomes "Voice like in 2 earlier meetings", and a quote gets the language's quotation marks.
     public static func reason(_ stored: String) -> String {

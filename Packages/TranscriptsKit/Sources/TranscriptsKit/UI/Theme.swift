@@ -23,8 +23,8 @@ enum Theme {
     static let control = Color(light: 0xE7E8EC, dark: 0x2A2A2D)
     static let controlActive = Color(light: 0xDFE0E5, dark: 0x38383B)
     static let chipBorder = Color(light: 0xDCDDE2, dark: 0x3A3A3D)
-    static let selectionFill = Color(light: 0xEDEEFC, dark: 0x2B2C47)
-    static let selectionBorder = Color(light: 0x8D93E6, dark: 0x5C63C9)
+    /// Behind a line that was looked for, and the words found in it: a marker pen's yellow.
+    static let selectionFill = Color(light: 0xFFF3C4, dark: 0x4A4020)
 
     static let popover = Color(light: 0xFFFFFF, dark: 0x2A2A2C)
     static let popoverBorder = Color(light: 0xDDDEE3, dark: 0x3A3A3D)
@@ -41,8 +41,11 @@ enum Theme {
     static let textTertiary = Color(light: 0x696D76, dark: 0x7C818A)
     static let textBody = Color(light: 0x2E3035, dark: 0xC9CCD1)
 
-    static let accent = Color(light: 0x5B63D3, dark: 0x8F96F2)
-    static let accentFill = Color(light: 0x5B63D3, dark: 0x5B63D3)
+    /// Ink: what can be clicked is as dark as the text (or as light, at night). The one colour in the app is the red of
+    /// a recording.
+    static let accent = Color(light: 0x1A1B1E, dark: 0xE8E9EB)
+    /// Behind a prominent button's label, which is written in `onColor`.
+    static let accentFill = Color(light: 0x1A1B1E, dark: 0xE8E9EB)
     static let positive = Color(light: 0x2F9B67, dark: 0x4CB782)
     static let warning = Color(light: 0xB8791C, dark: 0xE5A84B)
     static let recording = Color(light: 0xD64545, dark: 0xEB6A6A)
@@ -83,6 +86,40 @@ enum Theme {
         let hash = name.lowercased().unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
         return avatarPalette[hash % avatarPalette.count]
     }
+
+    /// A person's own quiet colour, the same wherever they appear: a pale ground and letters of the same hue, dark
+    /// enough to read.
+    @MainActor
+    static func tint(for name: String) -> (ground: Color, ink: Color) {
+        let name = name.lowercased()
+        // FNV-1a, for someone who is only in the calendar: names that differ in a letter still land far apart.
+        let index = tintOfPerson[name] ?? Int(name.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 } % UInt32(personTints.count))
+        return personTints[index]
+    }
+
+    /// Hands the known people their colours in the order they were met, so that the first dozen all differ and nobody's
+    /// changes when someone new comes.
+    @MainActor
+    static func assignTints(to people: [Person]) {
+        let known = people.filter { !$0.isMe }.sorted { ($0.createdAt, $0.name) < ($1.createdAt, $1.name) }
+        tintOfPerson = Dictionary(known.enumerated().map { ($1.name.lowercased(), $0 % personTints.count) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    @MainActor private static var tintOfPerson: [String: Int] = [:]
+
+    private static let personTints: [(ground: Color, ink: Color)] = [
+        (Color(light: 0xD9E5F8, dark: 0x263A57), Color(light: 0x2F5591, dark: 0xA9C6F2)),
+        (Color(light: 0xD8ECDC, dark: 0x24412F), Color(light: 0x2C6A42, dark: 0x9FD6B0)),
+        (Color(light: 0xF6E7C8, dark: 0x4A3A1B), Color(light: 0x80590F, dark: 0xE9C980)),
+        (Color(light: 0xF8DADF, dark: 0x51292F), Color(light: 0x9A3549, dark: 0xF0AEB9)),
+        (Color(light: 0xE5DDF7, dark: 0x3A2F58), Color(light: 0x5D439C, dark: 0xC9B8F2)),
+        (Color(light: 0xD2ECEB, dark: 0x1F4242), Color(light: 0x1E6967, dark: 0x93D5D2)),
+        (Color(light: 0xFADECB, dark: 0x53321E), Color(light: 0x97481A, dark: 0xF2B891)),
+        (Color(light: 0xF2DBEE, dark: 0x4A2B46), Color(light: 0x8A3B7D, dark: 0xE6AEDC)),
+        (Color(light: 0xE6EBCB, dark: 0x3B421E), Color(light: 0x5B6716, dark: 0xCDD88C)),
+        (Color(light: 0xD5E6F0, dark: 0x1F3C4B), Color(light: 0x1F617F, dark: 0x92CBE6)),
+        (Color(light: 0xEADFD3, dark: 0x41352A), Color(light: 0x735238, dark: 0xDCC1A6)),
+    ]
 }
 
 extension Color {
@@ -142,7 +179,7 @@ struct PlainPressStyle: ButtonStyle {
     }
 }
 
-/// Background that lights up on hover, used for sidebar rows, toolbar buttons and menu rows.
+/// Background that lights up on hover, used for rows, toolbar buttons and menu rows.
 struct HoverFill: ViewModifier {
     var active = false
     var radius: CGFloat = 6
@@ -195,7 +232,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(ButtonMetrics.font)
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onColor)
             .padding(.horizontal, ButtonMetrics.padding)
             .frame(minHeight: ButtonMetrics.height)
             .background(Capsule().fill(Theme.accentFill))
@@ -219,16 +256,21 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// The red button that ends a recording.
-struct StopButtonStyle: ButtonStyle {
+/// The red buttons that start and end a recording. The system's prominent button turns grey in a window that isn't in
+/// front, and during a call this one seldom is; a recording's button stays red.
+struct RecordingButtonStyle: ButtonStyle {
+    var height: CGFloat = ButtonMetrics.height + 2
+    /// As wide as it is high, for a symbol alone.
+    var isRound = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(ButtonMetrics.font)
+            .font(Platform.isMobile ? .callout.weight(.semibold) : .system(size: height > 30 ? 14 : 12, weight: .semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, ButtonMetrics.padding - 1)
-            .frame(minHeight: ButtonMetrics.height + 2)
+            .padding(.horizontal, isRound ? 0 : height * 0.46)
+            .frame(minWidth: height, minHeight: height)
             .background(Capsule().fill(Theme.recordingFill))
             .opacity(configuration.isPressed ? 0.8 : 1)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
     }
 }

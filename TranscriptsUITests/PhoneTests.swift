@@ -6,42 +6,50 @@ final class PhoneTests: AppTestCase {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone layout")
     }
 
-    // MARK: Meetings
+    // MARK: Today and the meetings
 
-    func testMeetingsShowTheDayPlanAndEveryMeeting() {
+    func testTodayShowsTheDayPlanAndEveryMeeting() {
         launch()
-        wait(app.navigationBars["Meetings"])
+        wait(app.navigationBars["Heute"])
         wait(element("meeting-m-sync"))
         XCTAssertTrue(element("meeting-m-sync").label.contains("Weekly Produkt-Sync"), element("meeting-m-sync").label)
-        XCTAssertTrue(element("meeting-m-sync").label.contains("2 Stimmen offen"), element("meeting-m-sync").label)
-        wait(element("planned-e-daily"))
+        XCTAssertTrue(element("meeting-m-sync").label.contains("Neue Zusammenfassung"), element("meeting-m-sync").label)
         wait(element("record"))
-        snapshot("Meetings")
+        snapshot("Today")
 
         element("agenda.tomorrow").tap()
+        wait(element("planned-e-daily"))
         wait(element("planned-e-hoffmann"))
-        snapshot("Meetings, tomorrow unfolded")
+        snapshot("Today, tomorrow unfolded")
+    }
+
+    /// The meeting that starts in a few minutes stands in a box of its own, with the button to record it.
+    func testTheNextMeetingIsTheOneToTap() {
+        launch(["-demo.soon", "4"])
+        wait(element("spotlight.record"))
+        snapshot("Today, about to start")
+        element("spotlight.record").tap()
+        wait(element("live.stop"))
+        element("live.stop").tap()
     }
 
     func testAMeetingShowsSummaryVoicesAndTranscript() {
         launch()
         element("meeting-m-sync").tap()
-        wait(labelled("Zusammenfassung"))
         wait(element("voices.name"))
         snapshot("Meeting")
         app.swipeUp(velocity: .slow)
         snapshot("Meeting, tasks")
         app.swipeUp(velocity: .fast)
-        snapshot("Meeting, people")
-        // The transcript is the other side of the switch under the title.
-        app.swipeDown(velocity: .fast)
-        app.swipeDown(velocity: .fast)
-        app.segmentedControls.buttons["Transkript"].tap()
-        wait(labelled("Sprecher 4", type: .button))
+        // The transcript follows the summary on the same page.
+        scrollTo(labelled("Sprecher 4", type: .button), maxSwipes: 30)
         snapshot("Meeting, transcript")
         element("meeting.more").tap()
         wait(button("Umbenennen …"))
         snapshot("Meeting, menu")
+        button("Stimmen …").tap()
+        wait(element("voices.close"))
+        snapshot("Everyone who spoke")
     }
 
     func testAPlannedMeetingOffersToRecordIt() {
@@ -83,39 +91,35 @@ final class PhoneTests: AppTestCase {
         wait(labelled("Weekly Produkt-Sync 2"))
     }
 
-    func testAVoiceGetsANameFromTheSpeakers() {
+    func testAVoiceGetsANameFromTheTranscript() {
         launch()
         element("meeting-m-sync").tap()
-        // A voice without a name keeps its label; its menu has the app's guess first.
+        // A voice without a name keeps its label; a tap asks who said the passage, and leads to naming the voice.
         let speaker = labelled("Sprecher 4", type: .button)
-        scrollTo(speaker)
+        scrollTo(speaker, maxSwipes: 30)
         speaker.tap()
-        let jonas = labelled("Jonas Weber", type: .button)
-        wait(jonas)
-        snapshot("Speaker menu")
-        jonas.tap()
+        wait(element("passage.other"))
+        snapshot("Who said a passage")
+        element("passage.voice").tap()
+        wait(labelled("Ist das Jonas Weber?"))
+        snapshot("Naming from the transcript")
+        element("naming.other").tap()
+        wait(element("person.search"))
+        snapshot("Picking a person")
+        element("person.Jonas Weber").tap()
         waitGone(labelled("Sprecher 4", type: .button))
     }
 
     func testVoicesAreNamedOneAfterAnother() {
         launch()
         element("meeting-m-sync").tap()
-        element("voices.name").tap()
+        element("voices.name").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
         wait(labelled("Ist das Jonas Weber?"))
         snapshot("Naming a voice")
         element("naming.yes").tap()
         waitGone(labelled("Ist das Jonas Weber?"))
         wait(element("naming.other"))
         snapshot("Naming the next voice")
-    }
-
-    func testATaskCanBeCheckedOff() {
-        launch(["-mobile.tab", "tasks"])
-        let box = app.buttons.matching(NSPredicate(format: "label == %@", "Als erledigt markieren")).firstMatch
-        wait(box)
-        box.tap()
-        wait(app.buttons.matching(NSPredicate(format: "label == %@", "Als offen markieren")).firstMatch)
-        snapshot("Task checked off")
     }
 
     // MARK: Recording
@@ -130,10 +134,8 @@ final class PhoneTests: AppTestCase {
         element("live.pause").tap()
         waitForLabel(element("live.pause"), containing: "Fortsetzen")
         snapshot("Recording, paused")
-        element("live.summary").tap()
-        wait(labelled("Live-Zusammenfassung"))
-        snapshot("Recording, live summary")
-        app.swipeDown(velocity: .fast)
+        app.segmentedControls.buttons["Bisher"].tap()
+        snapshot("Recording, so far")
         element("live.close").tap()
         wait(element("live.open"))
         snapshot("Recording behind the tabs")
@@ -192,25 +194,7 @@ final class PhoneTests: AppTestCase {
         snapshot("Recording stopped from the island")
     }
 
-    // MARK: Inbox, tasks, people
-
-    func testInboxListsSummariesTasksAndVoices() {
-        launch(["-mobile.tab", "inbox"])
-        wait(app.navigationBars["Eingang"])
-        wait(element("inbox.summary.m-sync"))
-        snapshot("Inbox")
-        element("inbox.nameAll").tap()
-        wait(element("naming.other"))
-        snapshot("Who is this")
-    }
-
-    func testTasksCanBeCheckedOff() {
-        launch(["-mobile.tab", "tasks"])
-        wait(app.navigationBars["Aufgaben"])
-        snapshot("Tasks")
-        element("tasks.onlyMine").tap()
-        snapshot("Tasks, only mine")
-    }
+    // MARK: People
 
     func testPeopleShowVoicesAndAPerson() {
         launch(["-mobile.tab", "people"])
@@ -224,6 +208,17 @@ final class PhoneTests: AppTestCase {
         element("person-p-anna").tap()
         wait(element("person.name"))
         snapshot("Person")
+    }
+
+    func testACircleOnTheVoiceMapOpensThePerson() {
+        launch(["-mobile.tab", "people"])
+        wait(element("people.map"))
+        let anna = element("people.map").buttons["Anna Berger"]
+        wait(anna)
+        XCTAssertTrue(anna.isHittable)
+        anna.tap()
+        wait(element("person.name"))
+        XCTAssertEqual(element("person.name").value as? String, "Anna Berger")
     }
 
     func testSearchFindsMeetingsAndLines() {

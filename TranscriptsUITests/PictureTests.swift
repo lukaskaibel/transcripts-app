@@ -28,10 +28,10 @@ final class PictureTests: AppTestCase {
     func testPictures() {
         launchOnTheMeetings()
         element("meeting-m-sync").tap()
-        wait(element("meeting.tab"))
+        wait(element("voices.name"))
         snapshot("iphone-meeting")
 
-        element("voices.name").tap()
+        element("voices.name").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
         wait(element("naming.other"))
         snapshot("iphone-naming")
         app.terminate()

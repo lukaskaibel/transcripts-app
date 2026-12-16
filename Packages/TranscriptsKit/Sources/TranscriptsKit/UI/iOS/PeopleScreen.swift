@@ -1,15 +1,14 @@
 #if os(iOS)
 import SwiftUI
 
-/// Everyone the app knows by voice and the voices that wait for a name, as on the Mac, with the voice map on top.
+/// Everyone the app knows by voice and the voices that wait for a name, as on the Mac.
 struct PeopleScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(MobileNavigation.self) private var navigation
     @Environment(\.wideLayout) private var wide
-    @AppStorage("showVoiceMap") private var showsMap = true
     @State private var allVoices = false
 
-    /// A few of the voices that wait, so the people below stay in reach; the Inbox has them all too.
+    /// A few of the voices that wait, so the people below stay in reach.
     private static let voicesShown = 3
 
     var body: some View {
@@ -29,26 +28,14 @@ struct PeopleScreen: View {
         .navigationTitle(AppModel.Section.people.title)
         .toolbar {
             SettingsToolbarItem()
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    withAnimation(Theme.spring) { showsMap.toggle() }
-                } label: {
-                    Image(systemName: "circle.hexagongrid")
-                }
-                .tint(showsMap ? Theme.accent : nil)
-                .disabled(model.peopleStats.isEmpty)
-                .accessibilityLabel(Text("Stimmenkarte"))
-                .accessibilityValue(showsMap ? Text("Ein") : Text("Aus"))
-                .accessibilityIdentifier("people.map")
-            }
         }
     }
 
     private var list: some View {
         List {
-            if showsMap, !model.peopleStats.isEmpty {
-                VoicesOverview(highlighted: nil)
-                    .padding(.horizontal, 16)
+            if VoicesOverview.isWorthShowing(model) {
+                VoicesOverview()
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Theme.panel)
@@ -58,16 +45,14 @@ struct PeopleScreen: View {
                 Section {
                     let shown = allVoices ? model.reviews : Array(model.reviews.prefix(Self.voicesShown))
                     ForEach(shown) { review in
-                        MobileReviewRow(review: review)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Theme.panel)
-                            .listRowSeparator(.hidden)
+                        ReviewRow(review: review)
+                            .modifier(PlainListRow())
                     }
                     if shown.count < model.reviews.count {
                         Button {
                             withAnimation(Theme.spring) { allVoices = true }
                         } label: {
-                            Text(String(localized: "\(model.reviews.count - shown.count) weitere zeigen", comment: "plural: inbox, show the other voices"))
+                            Text(String(localized: "\(model.reviews.count - shown.count) weitere zeigen", comment: "plural: people, show the other voices without a name"))
                                 .font(.small)
                                 .foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 20)
@@ -81,7 +66,7 @@ struct PeopleScreen: View {
                         .accessibilityIdentifier("people.moreVoices")
                     }
                 } header: {
-                    MobileSectionHeader(title: String(localized: "Zu bestätigen"), count: model.reviews.count) {
+                    MobileSectionHeader(title: String(localized: "Ohne Namen", comment: "people: heading over the voices nobody has named yet"), count: model.reviews.count) {
                         Button("Alle durchgehen") { model.startNaming() }
                             .font(.smallMedium)
                             .foregroundStyle(Theme.accent)
@@ -95,7 +80,8 @@ struct PeopleScreen: View {
                     Button {
                         navigation.open(person: stats.person.id)
                     } label: {
-                        MobilePersonRow(stats: stats, mapColor: showsMap && stats.voiceSamples > 0 ? VoicesOverview.color(for: stats.person.id, among: model.people) : nil)
+                        PersonRow(stats: stats)
+                            .padding(.horizontal, 20)
                     }
                     .buttonStyle(RowButtonStyle())
                     .listRowInsets(EdgeInsets())
@@ -111,200 +97,6 @@ struct PeopleScreen: View {
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
         .animation(Theme.spring, value: model.reviews)
-    }
-}
-
-/// A person in the list: who, how well the app knows their voice, and how much it has heard from them.
-struct MobilePersonRow: View {
-    let stats: PersonStats
-    var mapColor: Color?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Avatar(kind: stats.person.isMe ? .me(name: stats.person.name) : .person(name: stats.person.name), size: 32)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(stats.person.name).font(.uiMedium).foregroundStyle(Theme.text).lineLimit(1)
-                    if let mapColor {
-                        Circle().fill(mapColor).frame(width: 7, height: 7)
-                            .accessibilityHidden(true)
-                    }
-                    if stats.person.isMe {
-                        Chip {
-                            Image(systemName: "mic").font(.system(size: 9))
-                            Text("Du")
-                        }
-                    }
-                }
-                Text(details)
-                    .font(.small)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.textTertiary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 3) {
-                VoiceQualityBars(quality: stats.voiceQuality)
-                Text(Self.qualityName(stats.voiceQuality))
-                    .font(.tiny)
-                    .foregroundStyle(Theme.textTertiary)
-            }
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 16)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(stats.person.name), \(details)")
-        .accessibilityValue(Self.qualityName(stats.voiceQuality))
-        .accessibilityIdentifier("person-\(stats.person.id)")
-    }
-
-    private var details: String {
-        var parts = [String(localized: "\(stats.meetings) Meetings", comment: "plural: meetings")]
-        if stats.talkTime > 0 { parts.append(TimeFormat.duration(stats.talkTime)) }
-        if let last = stats.lastSeen { parts.append(TimeFormat.compactDay(last)) }
-        return parts.joined(separator: " · ")
-    }
-
-    static func qualityName(_ quality: Int) -> String {
-        [String(localized: "Kein Profil"), String(localized: "schwach", comment: "voice profile quality"), String(localized: "mittel", comment: "voice profile quality"), String(localized: "gut", comment: "voice profile quality")][max(0, min(quality, 3))]
-    }
-}
-
-/// A voice that waits: listen to it, see where it was heard, and name it in one tap, as the Mac's row does.
-struct MobileReviewRow: View {
-    @Environment(AppModel.self) private var model
-    @Environment(MobileNavigation.self) private var navigation
-    let review: VoiceReview
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Button {
-                if isPlaying {
-                    model.player.toggle()
-                } else if let start = review.speaker.sampleStart, let end = review.speaker.sampleEnd {
-                    Task { await model.player.play(meetingId: review.speaker.meetingId, from: start, until: end) }
-                }
-            } label: {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 32, height: 32)
-                    .overlay(Circle().strokeBorder(Theme.textTertiary, style: StrokeStyle(lineWidth: 1, dash: [2.2, 2])))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PlainPressStyle())
-            .padding(.top, -6)
-            .padding(.leading, -6)
-            .accessibilityLabel(Text("Stimmprobe anhören"))
-            .disabled(review.speaker.sampleStart == nil || !AudioArchiver.hasAudio(meetingId: review.speaker.meetingId))
-
-            VStack(alignment: .leading, spacing: 8) {
-                Button {
-                    navigation.open(meeting: review.speaker.meetingId)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(review.speaker.displayLabel).font(.uiSemibold).foregroundStyle(Theme.text)
-                            Text("\(TimeFormat.duration(review.speaker.talkTime)) Sprache")
-                                .font(.small)
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        Text("\(review.meetingTitle) · \(TimeFormat.compactDay(review.meetingDate))")
-                            .font(.small)
-                            .foregroundStyle(Theme.textTertiary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PlainPressStyle())
-                .accessibilityHint(Text("Meeting öffnen"))
-                answers
-            }
-        }
-        .padding(.top, 12)
-        .padding(.bottom, 12)
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("review-\(review.id)")
-    }
-
-    @ViewBuilder
-    private var answers: some View {
-        if guesses.count > 1 {
-            // Not sure between a few: one button each.
-            FlowRow {
-                ForEach(guesses) { person in
-                    Button(person.name) { model.assign(review.speaker, to: person.id) }
-                        .buttonStyle(SecondaryButtonStyle())
-                }
-                otherMenu(String(localized: "Andere Person"))
-            }
-        } else if let name = suggestionName {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(Theme.textTertiary)
-                    Avatar(kind: .person(name: name), size: 20)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(.uiMedium).foregroundStyle(Theme.text).lineLimit(1)
-                        if let reason = review.speaker.displayReason ?? (guesses.isEmpty ? nil : String(localized: "Stimme ähnlich", comment: "reason under a suggested name: the voice sounds like this person's")) {
-                            Text(reason).font(.small).foregroundStyle(Theme.textTertiary).lineLimit(2)
-                        }
-                    }
-                }
-                HStack(spacing: 8) {
-                    Button("Bestätigen") {
-                        if let person = guesses.first, review.speaker.suggestedPersonId == nil, review.speaker.suggestedName == nil {
-                            model.assign(review.speaker, to: person.id)
-                        } else {
-                            model.confirmSuggestion(review.speaker)
-                        }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    otherMenu(String(localized: "Andere Person"))
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Kein Name im Gespräch gefallen").font(.small).foregroundStyle(Theme.textTertiary)
-                HStack(spacing: 8) {
-                    otherMenu(String(localized: "Namen vergeben"))
-                    Button("Ignorieren") { model.ignoreVoice(review.speaker) }
-                        .buttonStyle(SecondaryButtonStyle())
-                }
-            }
-        }
-    }
-
-    private var isPlaying: Bool {
-        model.player.isPlaying && model.player.meetingId == review.speaker.meetingId && model.player.stopAt != nil
-    }
-
-    private var suggestionName: String? {
-        review.suggestedPerson?.name ?? review.speaker.suggestedName ?? guesses.first?.name
-    }
-
-    private var guesses: [Person] {
-        review.guesses.compactMap { model.person($0) }
-    }
-
-    private func otherMenu(_ title: String) -> some View {
-        Menu {
-            if let detail = try? model.database.detail(of: review.speaker.meetingId) {
-                SpeakerMenuItems(detail: detail, speaker: review.speaker)
-            }
-        } label: {
-            Text(title)
-                .font(ButtonMetrics.secondaryFont)
-                .foregroundStyle(Theme.textBody)
-                .padding(.horizontal, ButtonMetrics.padding - 2)
-                .frame(minHeight: ButtonMetrics.height)
-                .background(Capsule().fill(Theme.control))
-                .contentShape(Capsule())
-        }
-        .menuIndicator(.hidden)
     }
 }
 
@@ -386,10 +178,9 @@ struct PersonScreen: View {
                                 save()
                                 navigation.open(meeting: meeting.id)
                             } label: {
-                                MobileMeetingRow(row: row, showsDay: true)
+                                HomeRow(row: row, time: "\(TimeFormat.compactDay(row.meeting.startedAt)), \(TimeFormat.time(row.meeting.startedAt))", model: model)
                             }
                             .buttonStyle(RowButtonStyle())
-                            .padding(.horizontal, -16)
                         }
                     }
                     if meetings.isEmpty {
