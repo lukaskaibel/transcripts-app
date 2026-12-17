@@ -70,10 +70,12 @@ All notable changes to this project are recorded here. The format follows
 ### Changed
 
 - **The voice map is a picture instead of a chart.** It stands at the top of People all the time, without a frame, a
-  legend or a switch: everyone's circle where their voice lies, larger the more the app has heard of them, with a few
-  dots floating around it for how their lines scatter, in the person's own colour. The circles spring up one after
-  another when the page opens. The pointer on someone, there or in the list, brings them forward with their name while
-  the others step back; a click opens them, and a dashed circle asks who it is.
+  legend or a switch: each dot is something a person said, in their own colour, where it lies among the others, and their
+  circle stands in the middle, larger the more the app has heard of them. Where two people sound alike, their dots
+  mingle. The circles spring up one after another when the page opens. The pointer on someone, there or in the list,
+  brings them forward with their name while the others step back. A click goes closer: all their dots, and beside them
+  how many meetings and how long they have spoken, whom they sound like, their voice to listen to, and the way to
+  everything else. A dashed circle asks who it is.
   The dots in a person's own window have lost their frame too and wear the same colour.
 - **One list instead of a sidebar.** The window opens on *Today*: the meeting that runs or starts within ten minutes in
   a box of its own, with when it starts, who is invited and the buttons to join and to record it, then today's other
@@ -81,9 +83,13 @@ All notable changes to this project are recorded here. The format follows
   a circle in front of its name, in a colour of their own and as large as their part of the conversation; the same
   circles stand large beside the title on the meeting's page, where a click lists everyone. The line under the title has the date and,
   when there are any, the voices without a name. Sidebar, inbox and inspector are gone: a meeting is one page with its
-  summary and its transcript below each other, and the line under its title says when it was and with whom. At the
-  bottom are *Today* and *People*, the record button with *Import* next to it, and the search, on the Mac as on the
-  iPhone; your own circle at the top right opens the settings. ⌘1 Today, ⌘2 People.
+  summary and its transcript below each other, and the line under its title says when it was and with whom. On the
+  Mac the title bar switches between *Today* and *People* (⌘1, ⌘2) and holds the search and the settings, and at the
+  bottom are the record button and a separate one that imports. On the iPhone the tabs and the record button are at the
+  bottom, import and settings at the top right.
+- **The transcript is easier to read.** Who speaks stands small above their words, with their circle and in their colour,
+  so a name no longer looks like a sentence; the words have more room, and someone who goes on after a pause isn't
+  named again.
 - **A meeting slides in from the side.** The list moves away under it and comes back the same way, as on the iPhone; with
   *Reduce Motion* it fades.
 - **After a recording the meeting says what is happening to it.** One large ring with the percentage and the steps below

@@ -2,10 +2,9 @@
 import AppKit
 import SwiftUI
 
-/// The main window: one page at a time and no sidebar. What leads somewhere floats at the bottom, as on the iPhone: the
-/// tabs, the recording and the search in one row, or above each other in a window as narrow as a phone. The running
-/// recording waits there, as the song in Music does, and opens over the page as a sheet. A meeting slides over the page
-/// it was opened from and leaves only the recording's bar.
+/// The main window: one page at a time and no sidebar. The title bar switches between the two pages and holds the search
+/// and the settings; what records floats at the bottom. A running recording waits there, as the song in Music does, and
+/// opens over the page as a sheet. A meeting slides over the page it was opened from.
 public struct RootView: View {
     @Environment(AppModel.self) private var model
 
@@ -88,8 +87,7 @@ struct MainLayout: View {
 
     /// What the bars at the bottom cover of the page.
     private var barRoom: CGFloat {
-        if compact { return 138 }
-        return model.isRecording || model.openDetail == nil ? 86 : 0
+        model.isRecording || model.openDetail == nil ? 72 : 0
     }
 
     /// Naming voices or joining meetings, as a sheet on the window, while the overlay asks for it. The voices of the
@@ -167,6 +165,7 @@ private struct PageColumn: View {
                 case .people: PeopleView()
                 }
             }
+            .toolbar { if !covered, !model.showsLive { PageToolbar(model: model) } }
             .modifier(PageGround())
             .overlay { Color.black.opacity(covered ? 0.07 : 0).ignoresSafeArea().allowsHitTesting(false) }
             .visualEffect { [reduceMotion] view, geometry in view.offset(x: covered && !reduceMotion ? -geometry.size.width * 0.25 : 0) }
@@ -255,142 +254,91 @@ struct BackToolbarItem: ToolbarContent {
     }
 }
 
-/// At the top right of the pages with tabs: the user's own circle, which leads to the settings, as in the App Store.
-struct ProfileToolbarItem: ToolbarContent {
+/// Over the pages: which one it is, in the middle, and the search and the settings on the right.
+private struct PageToolbar: ToolbarContent {
+    @Environment(\.openSettings) private var openSettings
     let model: AppModel
-    var open: () -> Void
 
     var body: some ToolbarContent {
-        ToolbarItem {
-            // A plain view: the toolbar draws a button with a label of its own as an icon only.
-            ProfilePicture(size: 30)
-                .environment(model)
-                .contentShape(Circle())
-                .onTapGesture(perform: open)
-                .help("Einstellungen")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Einstellungen")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { open() }
-                .debugFrame("profile")
-                // As far from the edge as the toolbar's own buttons.
-                .padding(.trailing, 8)
+        ToolbarItem(placement: .principal) {
+            Picker("Ansicht", selection: Binding(get: { model.section }, set: { model.show($0) })) {
+                Text("Heute").tag(AppModel.Section.meetings)
+                Text(AppModel.Section.people.title).tag(AppModel.Section.people)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("Heute (⌘1), Personen (⌘2)")
+            .debugFrame("pages")
         }
-        .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button { model.overlay = model.overlay == .palette ? nil : .palette } label: {
+                Label("Suchen", systemImage: "magnifyingglass")
+            }
+            .help("Suchen (⌘K)")
+            Button { openSettings() } label: {
+                Label("Einstellungen", systemImage: "gearshape")
+            }
+            .help("Einstellungen (⌘,)")
+        }
     }
 }
 
 // MARK: - The bars at the bottom
 
-/// What floats over the pages, as on the iPhone: the tabs, the recording (running, or the button that starts one) and
-/// the search. Over a meeting in a wide window only a running recording stays.
+/// What floats over the pages: the running recording, or the buttons that start one and that take in a file. Over a
+/// meeting only a running recording stays.
 private struct BottomBars: View {
     @Environment(AppModel.self) private var model
     @Environment(\.compactLayout) private var compact
     var importFiles: () -> Void
 
-    private var showsTabs: Bool { !model.showsLive && (compact || model.openDetail == nil) }
-
     var body: some View {
-        let layout = compact ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            if showsTabs, !compact {
-                TabPill(isWide: true).transition(Self.away)
-            }
+        ZStack {
             if let session = model.recording {
                 RecordingControls(session: session, isOpen: model.showsLive) { model.showsLive = true }
-                    .padding(.horizontal, 12)
-                    .frame(height: model.showsLive ? 60 : 54)
-                    .frame(maxWidth: model.showsLive ? 600 : 480)
+                    .padding(.horizontal, model.showsLive ? 12 : 8)
+                    .frame(height: model.showsLive ? 60 : 48)
+                    .frame(maxWidth: model.showsLive ? 600 : 460)
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .transition(Self.away)
-            } else if showsTabs {
-                // On the start page the box says which meeting comes next.
-                StartRecordingControl(namesMeeting: model.section != .meetings || model.openDetail != nil, importFiles: importFiles)
-                    .frame(height: 54)
-                    .frame(maxWidth: compact ? .infinity : 260)
-                    .glassEffect(.regular.interactive(), in: Capsule())
-                    .transition(Self.away)
-            }
-            if showsTabs {
-                if compact {
-                    HStack(spacing: 8) {
-                        TabPill()
-                        SearchButton()
-                    }
-                    .transition(Self.away)
-                } else {
-                    SearchButton().transition(Self.away)
-                }
+            } else if !model.showsLive, model.openDetail == nil {
+                start.transition(Self.away)
             }
         }
         .foregroundStyle(Theme.text)
         .padding(.horizontal, compact ? 14 : 24)
-        .padding(.bottom, compact ? 12 : 18)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: compact)
+        .padding(.bottom, compact ? 14 : 18)
+    }
+
+    /// The system's own large glass buttons, each by itself: one records, one takes in a file.
+    private var start: some View {
+        HStack(spacing: 10) {
+            Button {
+                Task { await model.startRecording() }
+            } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(Theme.recordingFill).frame(width: 11, height: 11)
+                    Text("Aufnehmen")
+                }
+                .padding(.horizontal, 4)
+            }
+            .buttonBorderShape(.capsule)
+            .help(model.imminentMeeting.map { String(localized: "\($0.title) aufnehmen (⌘R)", comment: "tooltip: record this calendar meeting") } ?? String(localized: "Aufnahme starten (⌘R)"))
+            .accessibilityLabel(Text("Aufnahme starten"))
+            .accessibilityValue(model.imminentMeeting?.title ?? "")
+            .debugFrame("record")
+            Button(action: importFiles) { Image(systemName: "square.and.arrow.down") }
+                .buttonBorderShape(.circle)
+                .help("Audiodatei importieren …")
+                .accessibilityLabel("Audiodatei importieren …")
+                .debugFrame("import")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.extraLarge)
     }
 
     private static let away = AnyTransition.move(edge: .bottom).combined(with: .opacity)
-}
-
-/// Opens the palette, which finds meetings, people and lines.
-private struct SearchButton: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Button { model.overlay = model.overlay == .palette ? nil : .palette } label: {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 17, weight: .medium))
-                .frame(width: 54, height: 54)
-                .contentShape(Circle())
-        }
-        .buttonStyle(PlainPressStyle())
-        .glassEffect(.regular.interactive(), in: Circle())
-        .help("Suchen (⌘K)")
-        .accessibilityLabel("Suchen")
-        .debugFrame("tab.search")
-    }
-}
-
-/// The tabs: the iPhone's tab bar in a window as narrow as one, icon and word side by side in a wide one.
-private struct TabPill: View {
-    @Environment(AppModel.self) private var model
-    var isWide = false
-    @Namespace private var selection
-
-    var body: some View {
-        HStack(spacing: 0) {
-            tab(String(localized: "Heute"), "waveform", .meetings)
-            tab(AppModel.Section.people.title, "person.2", .people)
-        }
-        .padding(4)
-        .glassEffect(.regular, in: Capsule())
-    }
-
-    private func tab(_ title: String, _ symbol: String, _ section: AppModel.Section) -> some View {
-        let selected = model.section == section
-        let layout = isWide ? AnyLayout(HStackLayout(spacing: 7)) : AnyLayout(VStackLayout(spacing: 3))
-        return Button { model.show(section) } label: {
-            layout {
-                Image(systemName: symbol).font(.system(size: isWide ? 14 : 16, weight: .medium)).frame(height: 19)
-                Text(title).font(.system(size: isWide ? 13 : 10.5, weight: selected ? .semibold : .medium)).lineLimit(1).fixedSize()
-            }
-            .foregroundStyle(selected ? Theme.text : Theme.textSecondary)
-            .padding(.horizontal, isWide ? 14 : 0)
-            .frame(maxWidth: isWide ? nil : .infinity)
-            .frame(height: 46)
-            .background {
-                if selected {
-                    Capsule().fill(Theme.text.opacity(0.09)).matchedGeometryEffect(id: "tab", in: selection)
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PlainPressStyle())
-        .animation(Theme.spring, value: model.section)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .debugFrame("tab.\(section)")
-    }
 }
 
 /// The dimmed backdrop and the command palette.

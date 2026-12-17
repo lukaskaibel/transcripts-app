@@ -8,6 +8,10 @@ struct MeetingPage: View {
     let detail: MeetingDetail
     /// The panel with everyone who spoke is open.
     @Binding var showsVoices: Bool
+    /// What was clicked to open it, in the line under the title's own space: the panel points there.
+    @State private var voicesAnchor: CGRect?
+    @State private var lineOrigin = CGPoint.zero
+    @State private var bubblesFrame = CGRect.zero
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -16,17 +20,23 @@ struct MeetingPage: View {
                     EditableText(text: detail.meeting.title, font: .pageTitle) { model.rename(meetingId: detail.meeting.id, to: $0) }
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    MeetingLine(detail: detail, showsVoices: $showsVoices)
+                    MeetingLine(detail: detail, showsVoices: $showsVoices, anchor: $voicesAnchor)
+                        .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(Self.header)).origin } action: { lineOrigin = $0 }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if detail.meeting.status == .ready {
                     let shares = TalkShare.of(detail.speakers) { $0.flatMap { detail.people[$0] } }
                     if shares.count > 1 {
-                        MeetingBubbles(shares: shares) { showsVoices = true }
+                        MeetingBubbles(shares: shares) {
+                            voicesAnchor = bubblesFrame.offsetBy(dx: -lineOrigin.x, dy: -lineOrigin.y)
+                            showsVoices = true
+                        }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.header)) } action: { bubblesFrame = $0 }
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
                     }
                 }
             }
+            .coordinateSpace(.named(Self.header))
             .padding(.bottom, 24)
             let finishing = model.finishing(detail.meeting)
             if let finishing {
@@ -53,6 +63,8 @@ struct MeetingPage: View {
         .animation(.smooth(duration: 0.5), value: detail.meeting.status)
         .animation(.smooth(duration: 0.5), value: model.processingMeetingId)
     }
+
+    private static let header = "meeting.header"
 }
 
 /// Everyone who spoke, beside the meeting's title, each as large as their part of the conversation. A click lists them.
@@ -80,15 +92,21 @@ struct MeetingLine: View {
     @Environment(AppModel.self) private var model
     let detail: MeetingDetail
     @Binding var showsVoices: Bool
+    /// What the panel points at, in this line's space; the line itself when nil.
+    @Binding var anchor: CGRect?
     /// Each speaker's lines grouped by voice, worked out in the background whenever the lines change.
     @State private var voiceGroups: [String: [SpeakerVoices.Group]] = [:]
     @State private var reviewing: MeetingSpeaker?
+    @State private var doubtsFrame = CGRect.zero
+
+    private static let space = "meeting.line"
 
     var body: some View {
         let doubts = doubts
         let (text, links) = sentence
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            LinkedSentence(text: text, links: links) { id in
+            LinkedSentence(text: text, links: links) { id, place in
+                anchor = place
                 if id == "open" { model.startNaming(detail.meeting.id) } else { showsVoices = true }
             }
             .font(Platform.isMobile ? .subheadline : .system(size: 14))
@@ -96,7 +114,10 @@ struct MeetingLine: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("voices.name")
             if !doubts.isEmpty {
-                Button { showsVoices = true } label: {
+                Button {
+                    anchor = doubtsFrame
+                    showsVoices = true
+                } label: {
                     // Orange for a voice in question; lines the app moved are only for the record.
                     Image(systemName: "info.circle")
                         .font(.system(size: Platform.isMobile ? 16 : 13))
@@ -106,11 +127,13 @@ struct MeetingLine: View {
                 .buttonStyle(PlainPressStyle())
                 .help(String(localized: "Einige Zeilen passen vielleicht nicht zu ihrer Stimme", comment: "tooltip: the app isn't sure who said some lines of the meeting"))
                 .accessibilityLabel(String(localized: "Einige Zeilen passen vielleicht nicht zu ihrer Stimme", comment: "tooltip: the app isn't sure who said some lines of the meeting"))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { doubtsFrame = $0 }
                 .debugFrame("meeting.doubts")
             }
         }
         .debugFrame("meeting.line")
-        .popover(isPresented: panel, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+        .coordinateSpace(.named(Self.space))
+        .popover(isPresented: panel, attachmentAnchor: .rect(anchor.map { .rect($0) } ?? .bounds), arrowEdge: .bottom) {
             VoicesFlow(meetingId: detail.meeting.id, start: naming ? .next : .list, doubts: doubts) { speaker in
                 close()
                 // One panel at a time: the review opens once the list is gone.
@@ -148,6 +171,7 @@ struct MeetingLine: View {
 
     private func close() {
         showsVoices = false
+        anchor = nil
         if naming { model.overlay = nil }
     }
 

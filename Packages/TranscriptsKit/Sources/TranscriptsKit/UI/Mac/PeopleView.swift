@@ -5,7 +5,6 @@ import SwiftUI
 struct PeopleView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.compactLayout) private var compact
-    @Environment(\.openSettings) private var openSettings
     @State private var selected: PersonStats?
     /// The person hovered in the list, whose voice stands out on the map.
     @State private var highlighted: String?
@@ -17,13 +16,9 @@ struct PeopleView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(AppModel.Section.people.title).font(.system(size: 30, weight: .bold)).accessibilityAddTraits(.isHeader)
                         if VoicesOverview.isWorthShowing(model) {
                             VoicesOverview(highlighted: highlighted)
-                                .padding(.top, 10)
                                 .padding(.bottom, 22)
-                        } else {
-                            Color.clear.frame(height: 14)
                         }
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if !model.reviews.isEmpty {
@@ -57,12 +52,6 @@ struct PeopleView: View {
                     .padding(.bottom, 24)
                     .frame(maxWidth: .infinity)
                 }
-            }
-        }
-        .toolbar {
-            if !model.showsLive, model.openDetail == nil {
-                ToolbarSpacer(.flexible)
-                ProfileToolbarItem(model: model) { openSettings() }
             }
         }
         .sheet(item: $selected) { stats in

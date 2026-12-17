@@ -35,7 +35,7 @@ prepare() {
 
 run() {
   local label=$1 id=$2 only=${3:-}
-  echo "UI tests on $label…"
+  echo "UI tests on ${label}…"
   prepare "$id"
   rm -rf "build/test-results/$label.xcresult" "build/test-results/$label"
   local filter=()

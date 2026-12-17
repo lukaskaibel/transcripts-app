@@ -6,7 +6,6 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.compactLayout) private var compact
-    @Environment(\.openSettings) private var openSettings
     @State private var dropTargeted = false
     @State private var deleting: MeetingRow?
     /// The calendar meeting whose popover is open.
@@ -22,7 +21,6 @@ struct HomeView: View {
                 page(agenda: agenda, now: context.date)
             }
         }
-        .toolbar { toolbar }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             loadDroppedFiles(providers)
             return true
@@ -49,14 +47,6 @@ struct HomeView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        if !model.showsLive, model.openDetail == nil {
-            ToolbarSpacer(.flexible)
-            ProfileToolbarItem(model: model) { openSettings() }
-        }
-    }
-
     private var emptyState: some View {
         EmptyState(systemImage: "waveform", title: String(localized: "Noch keine Meetings"), message: String(localized: "Starte eine Aufnahme mit ⌘R oder über die Menüleiste. Du kannst auch eine Audiodatei hierher ziehen."))
     }
@@ -70,8 +60,9 @@ struct HomeView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Heute").font(.system(size: 30, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    HomeStatusLine(now: now)
+                    // The title bar says "Today" already.
+                    Text(HomeStatusLine.day(now)).font(.system(size: 28, weight: .bold)).accessibilityAddTraits(.isHeader)
+                    HomeStatusLine()
                     StatusLine()
                 }
                 .padding(.bottom, 20)

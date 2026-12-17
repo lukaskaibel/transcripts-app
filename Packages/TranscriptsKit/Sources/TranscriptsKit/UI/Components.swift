@@ -96,24 +96,6 @@ struct AvatarStack: View {
     }
 }
 
-/// The user's own circle: their initials, or a figure until they gave a name.
-struct ProfilePicture: View {
-    @Environment(AppModel.self) private var model
-    var size: CGFloat
-
-    var body: some View {
-        if let me = model.me, me.name != AppModel.defaultMyName || me.name.contains(" ") {
-            Avatar(kind: .me(name: me.name), size: size)
-        } else {
-            Image(systemName: "person.crop.circle")
-                .resizable()
-                .fontWeight(.light)
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: size, height: size)
-        }
-    }
-}
-
 /// "+3": the people there was no room for.
 private struct MoreBadge: View {
     var count: Int

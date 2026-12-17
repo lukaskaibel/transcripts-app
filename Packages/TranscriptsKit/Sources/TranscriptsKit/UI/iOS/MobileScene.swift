@@ -416,14 +416,20 @@ struct MobileRecordButton: View {
     }
 }
 
-/// The user's own circle, which leads to the settings, and what the app is doing, at the bottom of the iPad's sidebar.
+/// The settings, and what the app is doing, at the bottom of the iPad's sidebar.
 struct SidebarStatus: View {
     @Environment(AppModel.self) private var model
     @Environment(MobileNavigation.self) private var navigation
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { navigation.sheet = .settings(nil) } label: { ProfilePicture(size: 34) }
+            Button { navigation.sheet = .settings(nil) } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 19))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
                 .buttonStyle(PlainPressStyle())
                 .accessibilityLabel(Text("Einstellungen"))
                 .accessibilityIdentifier("settings")

@@ -210,13 +210,17 @@ final class PhoneTests: AppTestCase {
         snapshot("Person")
     }
 
-    func testACircleOnTheVoiceMapOpensThePerson() {
+    func testACircleOnTheVoiceMapGoesCloserToThePerson() {
         launch(["-mobile.tab", "people"])
         wait(element("people.map"))
         let anna = element("people.map").buttons["Anna Berger"]
         wait(anna)
         XCTAssertTrue(anna.isHittable)
         anna.tap()
+        // Closer first, with a few words; the rest is one tap further.
+        wait(element("glance.open"))
+        snapshot("People, closer")
+        element("glance.open").tap()
         wait(element("person.name"))
         XCTAssertEqual(element("person.name").value as? String, "Anna Berger")
     }

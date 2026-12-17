@@ -69,15 +69,16 @@ The window is one list, without a sidebar. The meeting that runs or starts withi
 top, with who is invited and the buttons to join and to record it; below it are today's other meetings, and everything
 before by week and month, each with everyone who spoke as a circle in their own colour, as large as their part of
 the conversation; the meeting's page shows the same circles beside its title. The line under the title
-says how many voices have no name yet. *Today*, *People*, *Record* and the search sit at the bottom; your own circle at
-the top right opens the settings. A narrow window looks and works like the iPhone.
+says how many voices have no name yet. The title bar switches between *Today* and *People* and holds the search and the
+settings; *Record*, and beside it the button that imports a file, sit at the bottom.
 
 ### It learns the voices
 
 Confirm a voice once and the app recognises that person in every later meeting. The People screen lists the voices
-waiting for a name, and above them everyone stands where their voice lies: their circle, as large as the app has heard
-of them, with a few dots around it for how their lines scatter, and people who sound alike near each other. It is a
-picture rather than a chart; rest the pointer on someone and the others step back.
+waiting for a name, and above them everyone stands where their voice lies: each dot is something they said, their circle
+stands in the middle of the dots, and where two people sound alike, their dots mingle. Rest the pointer on someone and
+the others step back; click them and the map goes closer, with how long they have spoken, whom they sound like and their
+voice to listen to.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Design/screenshots/people-dark.webp">

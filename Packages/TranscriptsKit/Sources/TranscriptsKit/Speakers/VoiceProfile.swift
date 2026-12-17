@@ -302,6 +302,9 @@ public struct VoiceProfile: Sendable {
 
     public var hasVoice: Bool { groups.contains(where: \.isTrusted) }
 
+    /// The voice the app has heard the most, where several go by this person's name.
+    var mainVoice: Group? { groups.filter(\.isTrusted).max { $0.members.count < $1.members.count } }
+
     /// Meetings the person's recognised voice comes from.
     public var meetingCount: Int {
         Set(groups.filter(\.isTrusted).flatMap(\.meetings)).count
@@ -448,8 +451,8 @@ extension VoiceMath {
     /// The two directions in which the embeddings differ most (principal components), for drawing them
     /// on a plane. The directions come from the vectors at `fitting` (all when nil), so a few outliers can't
     /// squeeze everything else into a dot; coordinates are scaled so those fill -1...1, and the rest is kept
-    /// inside that.
-    public static func projection(_ vectors: [[Float]], fitting: [Int]? = nil) -> [(x: Float, y: Float)] {
+    /// inside that, or where it lies when not `clamped`.
+    public static func projection(_ vectors: [[Float]], fitting: [Int]? = nil, clamped: Bool = true) -> [(x: Float, y: Float)] {
         let n = vectors.count
         guard n > 0, let d = vectors.first?.count, d > 0 else { return [] }
         guard n > 2 else { return n == 1 ? [(0, 0)] : [(-0.5, 0), (0.5, 0)] }
@@ -482,6 +485,7 @@ extension VoiceMath {
         let points = all.map { (x: vDSP.dot($0, first), y: vDSP.dot($0, second)) }
         let spread = basis.map { max(abs(points[$0].x), abs(points[$0].y)) }.sorted()
         let scale = max(spread[min(spread.count - 1, Int(Double(spread.count) * 0.95))], 1e-6)
+        guard clamped else { return points.map { (x: $0.x / scale, y: $0.y / scale) } }
         return points.map { (x: max(-1, min(1, $0.x / scale)), y: max(-1, min(1, $0.y / scale))) }
     }
 }

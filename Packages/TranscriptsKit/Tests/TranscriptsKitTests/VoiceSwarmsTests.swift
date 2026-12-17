@@ -22,51 +22,69 @@ struct VoiceSwarmsTests {
         return VoicePlaces(voices: voices)
     }
 
-    @Test(arguments: [(1, 1), (2, 0), (7, 3), (13, 8), (24, 8)], [CGSize(width: 640, height: 250), CGSize(width: 350, height: 250)])
+    @Test(arguments: [(1, 1), (2, 0), (7, 3), (13, 8), (24, 8)], [CGSize(width: 640, height: 270), CGSize(width: 350, height: 270)])
     func everyoneIsSeen(count: (people: Int, unknown: Int), size: CGSize) {
         for seed in 1...5 {
             let swarms = VoiceSwarms(crowd(count.people, unknown: count.unknown, seed: seed), in: size).swarms
             #expect(swarms.count == count.people + count.unknown)
+            let box = CGRect(origin: .zero, size: size)
             for (index, swarm) in swarms.enumerated() {
-                #expect(swarm.center.x >= swarm.reach - 0.01 && swarm.center.x <= size.width - swarm.reach + 0.01)
-                #expect(swarm.center.y >= swarm.reach - 0.01 && swarm.center.y <= size.height - swarm.reach + 0.01)
+                #expect(box.insetBy(dx: swarm.radius, dy: swarm.radius).contains(swarm.center))
+                // Dots may mingle, as the voices do, but no circle covers another.
                 for other in swarms[(index + 1)...] {
-                    // The outermost dots of two may mingle a little, the circles never touch.
-                    let distance = hypot(swarm.center.x - other.center.x, swarm.center.y - other.center.y)
-                    #expect(distance > swarm.reach + other.reach - 3)
-                    #expect(distance > swarm.radius + other.radius)
+                    #expect(hypot(swarm.center.x - other.center.x, swarm.center.y - other.center.y) > swarm.radius + other.radius)
                 }
-                for (number, dot) in swarm.dots.enumerated() {
-                    let distance = hypot(dot.offset.x, dot.offset.y)
-                    #expect(distance >= swarm.radius + dot.radius && distance <= max(swarm.reach, swarm.radius + dot.radius * 2 + 3) + 0.01)
-                    for other in swarm.dots[(number + 1)...] {
-                        #expect(hypot(dot.offset.x - other.offset.x, dot.offset.y - other.offset.y) >= dot.radius + other.radius + 1.49)
-                    }
+                for dot in swarm.dots {
+                    #expect(box.contains(CGPoint(x: swarm.center.x + dot.offset.x, y: swarm.center.y + dot.offset.y)))
                 }
             }
         }
     }
 
     @Test func whoSpokeMoreIsLarger() {
-        let swarms = VoiceSwarms(crowd(13, unknown: 0), in: CGSize(width: 640, height: 250)).swarms
+        let swarms = VoiceSwarms(crowd(13, unknown: 0), in: CGSize(width: 640, height: 270)).swarms
         #expect(zip(swarms, swarms.dropFirst()).allSatisfy { $0.radius >= $1.radius })
-        #expect(swarms[0].radius == swarms[12].radius * 2)
-        #expect(swarms[0].dots.count > swarms[8].dots.count)
+        #expect(swarms[0].radius > swarms[12].radius * 1.7)
+        #expect(swarms[0].dots.count { !$0.isExtra } > swarms[8].dots.count { !$0.isExtra })
+    }
+
+    @Test func alikeVoicesMingleAndOthersStayApart() {
+        func lines(_ count: Int) -> [VoicePlaces.Line] { (0..<count).map { .init(x: cos(Double($0)) * 0.12, y: sin(Double($0)) * 0.2, duration: 5) } }
+        let voices = [("a", -0.9, -0.7), ("b", -0.75, -0.6), ("c", 0.9, 0.8)].map {
+            VoicePlaces.Voice(id: $0.0, x: $0.1, y: $0.2, speech: 1000, lines: lines(40))
+        }
+        let swarms = VoiceSwarms(VoicePlaces(voices: voices), in: CGSize(width: 640, height: 270)).swarms
+        func distance(_ a: Int, _ b: Int) -> CGFloat { hypot(swarms[a].center.x - swarms[b].center.x, swarms[a].center.y - swarms[b].center.y) }
+        #expect(distance(0, 1) < distance(0, 2) / 2)
+        #expect(distance(1, 2) > swarms[1].reach + swarms[2].reach)
+    }
+
+    @Test(arguments: [640.0, 350.0])
+    func goingCloserPutsThePersonBesideTheWords(width: Double) {
+        let size = CGSize(width: width, height: 270)
+        for swarm in VoiceSwarms(crowd(13, unknown: 0), in: size).swarms {
+            let zoom = SwarmZoom(on: swarm, in: size)
+            let place = zoom.place(swarm.center)
+            #expect(abs(place.x - width * SwarmZoom.side(for: width)) < 0.01 && abs(place.y - 135) < 0.01)
+            #expect(zoom.scale > 1)
+            // Their circle ends before the words begin.
+            #expect(place.x + swarm.radius * zoom.scale < width * SwarmZoom.side(for: width) * 2)
+        }
     }
 
     @Test func voicesAtTheSamePlaceMoveApart() {
         let voices = (0..<4).map { VoicePlaces.Voice(id: "\($0)", x: 0, y: 0, speech: 100) }
-        let swarms = VoiceSwarms(VoicePlaces(voices: voices), in: CGSize(width: 640, height: 250)).swarms
+        let swarms = VoiceSwarms(VoicePlaces(voices: voices), in: CGSize(width: 640, height: 270)).swarms
         #expect(Set(swarms.map { "\($0.center)" }).count == 4)
     }
 
     @Test func aBoxWithoutRoomShowsNothing() {
         #expect(VoiceSwarms(crowd(3, unknown: 0), in: .zero).swarms.isEmpty)
-        #expect(VoiceSwarms(VoicePlaces(voices: []), in: CGSize(width: 640, height: 250)).swarms.isEmpty)
+        #expect(VoiceSwarms(VoicePlaces(voices: []), in: CGSize(width: 640, height: 270)).swarms.isEmpty)
     }
 
     @Test func thePointerFindsTheVoiceBesideIt() {
-        let swarms = VoiceSwarms(crowd(5, unknown: 0), in: CGSize(width: 640, height: 250)).swarms
+        let swarms = VoiceSwarms(crowd(5, unknown: 0), in: CGSize(width: 640, height: 270)).swarms
         for swarm in swarms {
             #expect(VoiceSwarms.nearest(to: CGPoint(x: swarm.center.x + swarm.radius, y: swarm.center.y), in: swarms)?.id == swarm.id)
         }

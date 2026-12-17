@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Everyone's voices at a glance: each person stands where their voice lies, people who sound alike near each other,
-/// with a few dots around them for how their lines scatter. Voices without a name are the dashed circles in between.
+/// Everyone's voices at a glance: each dot is something a person said, placed so that what sounds alike lies close
+/// together, and each person's circle stands in the middle of their dots. Where two people's dots mingle, they sound
+/// alike. Voices without a name are the dashed circles in between.
 ///
-/// It is a picture, not a chart: the places are roughly right, and moved apart until everyone can be seen.
+/// A click on a person goes closer: more of their dots, and a few words about them beside it.
 struct VoicesOverview: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,8 +14,10 @@ struct VoicesOverview: View {
     @State private var places: VoicePlaces?
     @State private var width: CGFloat = 0
     @State private var hovered: String?
+    /// The person looked at closely.
+    @State private var selected: String?
 
-    static let height: CGFloat = 250
+    static let height: CGFloat = 270
 
     /// The places of the last visit, so the page opens with them.
     private static var known: (signature: String, places: VoicePlaces)?
@@ -30,39 +33,61 @@ struct VoicesOverview: View {
         return (voices + model.people.map(\.id) + model.reviews.map(\.id)).joined(separator: "|")
     }
 
-    private var focused: String? { hovered ?? highlighted }
-
     var body: some View {
         let swarms = places.map { VoiceSwarms($0, in: CGSize(width: width, height: Self.height)).swarms } ?? []
+        let close = swarms.first { $0.id == selected }
         // Someone in the list whose voice the app doesn't know makes nobody step back.
-        let focus = swarms.contains { $0.id == focused } ? focused : nil
+        let focus = close?.id ?? (swarms.contains { $0.id == hovered ?? highlighted } ? hovered ?? highlighted : nil)
+        let zoom = close.map { SwarmZoom(on: $0, in: CGSize(width: width, height: Self.height)) } ?? SwarmZoom()
         ZStack(alignment: .topLeading) {
-            SwarmDots(swarms: swarms.map { SwarmDots.Item(swarm: $0, color: color(of: $0.id)) }, focus: focus, isStill: reduceMotion)
+            SwarmDots(swarms: swarms.map { SwarmDots.Item(swarm: $0, color: color(of: $0.id)) }, focus: focus, zoom: zoom, isStill: reduceMotion)
+                .mask { Feather(end: close == nil ? 1 : SwarmZoom.side(for: width) * 2) }
+                .padding(-SwarmDots.edge)
             ForEach(Array(swarms.enumerated()), id: \.element.id) { index, swarm in
-                circle(swarm, focus: focus)
+                circle(swarm, focus: focus, isClose: close != nil)
+                    .scaleEffect(zoom.scale)
                     .modifier(Arrival(delay: swarm.delay, fades: reduceMotion))
                     .debugFrame("voice.\(swarm.id)")
-                    .position(swarm.center)
+                    .position(zoom.place(swarm.center))
                     .accessibilitySortPriority(Double(-index))
             }
-            if let focus, let swarm = swarms.first(where: { $0.id == focus }) {
+            if close == nil, let focus, let swarm = swarms.first(where: { $0.id == focus }) {
                 name(of: swarm)
+            }
+            if let close {
+                PersonGlance(personId: close.id, select: { select($0) }, close: { select(nil) })
+                    .frame(width: width * (1 - SwarmZoom.side(for: width) * 2), height: Self.height)
+                    .offset(x: width * SwarmZoom.side(for: width) * 2)
+                    .id(close.id)
+                    // Once the others have made room.
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(x: reduceMotion ? 0 : 12)).animation(.easeOut(duration: 0.35).delay(0.18)),
+                        removal: .opacity.animation(.easeOut(duration: 0.12))
+                    ))
             }
         }
         .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .topLeading)
         .contentShape(Rectangle())
+        .onTapGesture { select(nil) }
         .onContinuousHover { phase in
             switch phase {
             case .active(let location): hovered = VoiceSwarms.nearest(to: location, in: swarms)?.id
             case .ended: hovered = nil
             }
         }
-        .animation(.easeOut(duration: 0.22), value: focus)
+        // Stepping forward and back under the pointer; going closer brings its own spring, which the dots share.
+        .transaction(value: focus) { if $0.animation == nil { $0.animation = .easeOut(duration: 0.22) } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Stimmenkarte"))
         .accessibilityIdentifier("people.map")
         .task(id: signature) { await update() }
+    }
+
+    private func select(_ id: String?) {
+        guard id != selected else { return }
+        if model.player.stopAt != nil { model.player.pause() }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : SwarmZoom.animation) { selected = id }
     }
 
     private func update() async {
@@ -92,9 +117,9 @@ struct VoicesOverview: View {
         return Theme.tint(for: person.name).ink
     }
 
-    private func circle(_ swarm: VoiceSwarms.Swarm, focus: String?) -> some View {
+    private func circle(_ swarm: VoiceSwarms.Swarm, focus: String?, isClose: Bool) -> some View {
         Button {
-            if let meetingId = swarm.meetingId { model.startNaming(meetingId) } else { model.openPersonId = swarm.id }
+            if let meetingId = swarm.meetingId { model.startNaming(meetingId) } else { select(selected == swarm.id ? nil : swarm.id) }
         } label: {
             Avatar(kind: kind(of: swarm.id), size: swarm.radius * 2, isSoft: true)
                 // A finger needs more than the small circles offer.
@@ -102,9 +127,11 @@ struct VoicesOverview: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PlainPressStyle())
-        .scaleEffect(focus == swarm.id ? 1.12 : 1)
+        .scaleEffect(focus == swarm.id && !isClose ? SwarmDots.spread : 1)
         // A voice without a name is quieter than the people.
-        .opacity((focus == nil || focus == swarm.id ? 1 : 0.22) * (swarm.meetingId != nil && focus != swarm.id ? 0.65 : 1))
+        .opacity((focus == nil || focus == swarm.id ? 1 : isClose ? 0 : 0.22) * (swarm.meetingId != nil && focus != swarm.id ? 0.65 : 1))
+        .allowsHitTesting(!isClose || focus == swarm.id)
+        .accessibilityHidden(isClose && focus != swarm.id)
         .accessibilityLabel(Text(verbatim: title(of: swarm)))
     }
 
@@ -112,13 +139,16 @@ struct VoicesOverview: View {
         model.person(swarm.id)?.name ?? String(localized: "Wer ist das?")
     }
 
-    /// The name under the swarm it belongs to, or over it at the lower edge.
+    /// The name right under its circle, over the dots, or above it at the lower edge.
     private func name(of swarm: VoiceSwarms.Swarm) -> some View {
-        let below = swarm.center.y + swarm.reach * SwarmDots.spread + 12
-        let y = below <= Self.height - 8 ? below : swarm.center.y - swarm.reach * SwarmDots.spread - 12
+        let away = swarm.radius * SwarmDots.spread + 13
+        let y = swarm.center.y + away <= Self.height - 8 ? swarm.center.y + away : swarm.center.y - away
         return Text(verbatim: title(of: swarm))
             .font(Platform.isMobile ? .subheadline.weight(.semibold) : .system(size: 13, weight: .semibold))
             .foregroundStyle(Theme.text)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Theme.panel.opacity(0.85)))
             .fixedSize()
             .alignmentGuide(.leading) { size in
                 // Centred, but never over the side.
@@ -129,6 +159,144 @@ struct VoicesOverview: View {
             .accessibilityHidden(true)
             .id(swarm.id)
             .transition(.opacity)
+    }
+}
+
+/// Lets a picture fade out at its edges, on the right already at `end`, a part of its width.
+private struct Feather: View {
+    var end: CGFloat
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = SwarmDots.edge / max(geometry.size.width, 1), top = SwarmDots.edge / max(geometry.size.height, 1)
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: side), .init(color: .black, location: 1 - side), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+                // The map's own part of the width, then to where the words begin.
+                .frame(width: end < 1 ? (geometry.size.width - 2 * SwarmDots.edge) * end + SwarmDots.edge : geometry.size.width)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: top), .init(color: .black, location: 1 - top), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        }
+    }
+}
+
+/// How the map goes closer to one person: they move to the left, where the words beside them leave room.
+struct SwarmZoom: Equatable {
+    var scale: CGFloat = 1
+    var shift = CGSize.zero
+
+    static let duration = 0.6
+    static let bounce = 0.14
+    static let animation = Animation.spring(duration: duration, bounce: bounce)
+
+    init() {}
+
+    init(on swarm: VoiceSwarms.Swarm, in size: CGSize) {
+        // As close as their dots fit.
+        let room = min(size.width * Self.side(for: size.width), size.height / 2) - 8
+        scale = min(max(room / max(swarm.reach, 1), 1.2), 2.2)
+        shift = CGSize(width: size.width * Self.side(for: size.width) - swarm.center.x * scale, height: size.height / 2 - swarm.center.y * scale)
+    }
+
+    /// Where the person stands, as a part of the width.
+    static func side(for width: CGFloat) -> CGFloat { width < 500 ? 0.22 : 0.24 }
+
+    func place(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x * scale + shift.width, y: point.y * scale + shift.height)
+    }
+}
+
+/// A few words about the person looked at closely: how much the app has heard, whom they sound like, their voice to
+/// listen to, and the way to everything else about them.
+private struct PersonGlance: View {
+    @Environment(AppModel.self) private var model
+    let personId: String
+    var select: (String) -> Void
+    var close: () -> Void
+
+    var body: some View {
+        if let stats = model.peopleStats.first(where: { $0.person.id == personId }) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(stats.person.name)
+                    .font(Platform.isMobile ? .title3.bold() : .system(size: 21, weight: .bold))
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Self.heard(stats))
+                    if let alike {
+                        LinkedSentence(
+                            text: String(localized: "Klingt ähnlich wie \(alike.name)", comment: "people: whose voice is close to this person's"),
+                            links: [SentenceLink(text: alike.name, id: alike.id)]
+                        ) { id, _ in select(id) }
+                    } else if main != nil {
+                        Text("Klingt wie niemand sonst", comment: "people: nobody else's voice is close to this person's")
+                    }
+                }
+                .font(Platform.isMobile ? .subheadline : .system(size: 13.5))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 5)
+                HStack(spacing: 8) {
+                    if let sample {
+                        Button { play(sample) } label: {
+                            Label("Anhören", systemImage: isPlaying(sample) ? "pause.fill" : "play.fill")
+                        }
+                        .debugFrame("glance.play")
+                    }
+                    Button("Mehr") { model.openPersonId = personId }
+                        .accessibilityIdentifier("glance.open")
+                        .debugFrame("glance.open")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .fixedSize()
+                .padding(.top, 14)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .overlay(alignment: .topTrailing) {
+                IconButton(systemName: "xmark", label: String(localized: "Schließen"), action: close)
+                    .accessibilityIdentifier("glance.close")
+                    .debugFrame("glance.close")
+            }
+        }
+    }
+
+    /// "12 Meetings, 42 min gesprochen".
+    private static func heard(_ stats: PersonStats) -> String {
+        var parts = [String(localized: "\(stats.meetings) Meetings", comment: "plural: meetings")]
+        if stats.talkTime > 0 { parts.append(String(localized: "\(TimeFormat.duration(stats.talkTime)) gesprochen", comment: "how long a person spoke, e.g. 42 min")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private var profile: VoiceProfile? { model.voiceLibrary.profiles[personId] }
+    private var main: VoiceProfile.Group? { profile?.mainVoice }
+
+    /// Whose voice is the closest, if it is close at all: from where the app says so of an unknown voice too.
+    private var alike: Person? {
+        guard let main else { return nil }
+        let others = model.voiceLibrary.profiles.filter { $0.key != personId }
+            .compactMap { id, profile in profile.mainVoice.map { (id: id, similarity: VoiceMath.cosine($0.centroid, main.centroid)) } }
+        guard let best = others.max(by: { ($0.similarity, $1.id) < ($1.similarity, $0.id) }), best.similarity >= 0.45 else { return nil }
+        return model.person(best.id)
+    }
+
+    /// Their longest line that can be played.
+    private var sample: VoiceSample? {
+        guard let profile, let main else { return nil }
+        return main.members.map { profile.samples[$0] }
+            .filter { $0.start != nil && $0.source != .legacy && $0.meetingId.map(AudioArchiver.hasAudio) == true }
+            .max { $0.duration < $1.duration }
+    }
+
+    private func end(of sample: VoiceSample) -> Double { (sample.start ?? 0) + min(sample.duration, 12) }
+
+    private func isPlaying(_ sample: VoiceSample) -> Bool {
+        model.player.isPlaying && model.player.meetingId == sample.meetingId && model.player.stopAt == end(of: sample)
+    }
+
+    private func play(_ sample: VoiceSample) {
+        guard let meetingId = sample.meetingId, let start = sample.start else { return }
+        if isPlaying(sample) {
+            model.player.pause()
+        } else {
+            Task { await model.player.play(meetingId: meetingId, from: start, until: end(of: sample)) }
+        }
     }
 }
 
@@ -155,7 +323,7 @@ struct VoicePlaces: Equatable, Sendable {
         var id: String
         /// Where a voice without a name was heard.
         var meetingId: String?
-        /// −1...1
+        /// Roughly −1...1
         var x: Double
         var y: Double
         /// Seconds the app has heard.
@@ -182,11 +350,13 @@ struct VoicePlaces: Equatable, Sendable {
     init(library: VoiceLibrary, people: [Person], reviews: [VoiceReview]) {
         struct Entry { var id: String; var samples: [VoiceSample]; var isMain: [Bool]; var speech: Double }
         var entries: [Entry] = []
-        var vectors: [[Float]] = [], fitting: [Int] = []
+        var vectors: [[Float]] = [], fitting: [Int] = [], middles: [[Float]] = []
         for person in people.sorted(by: { $0.id < $1.id }) {
             guard let profile = library.profiles[person.id], profile.hasVoice else { continue }
             // The place is that of the voice the app has heard the most; another one shows in the dots.
-            let main = Set(profile.groups.filter(\.isTrusted).max { $0.members.count < $1.members.count }?.members ?? [])
+            let voice = profile.mainVoice
+            let main = Set(voice?.members ?? [])
+            if let voice { middles.append(voice.centroid) }
             let lines = profile.samples.indices.filter { !profile.samples[$0].ignored }
             guard !lines.isEmpty else { continue }
             let shown = lines.sorted { profile.samples[$0].duration > profile.samples[$1].duration }.prefix(Self.linesPerPerson)
@@ -203,7 +373,14 @@ struct VoicePlaces: Equatable, Sendable {
         vectors += unknown.map { [Float](embeddingData: $0.speaker.embedding!) }
         guard !vectors.isEmpty else { return }
 
-        let points = VoiceMath.projection(vectors, fitting: fitting.count >= 3 ? fitting : nil).map { (x: Double($0.x), y: Double($0.y)) }
+        // Seen from where the people differ the most, not their lines: one person's loud and quiet ones would otherwise
+        // decide the view, and everyone else would lie in a heap.
+        let lines = vectors.count
+        if middles.count >= 4 {
+            fitting = Array(lines..<(lines + middles.count))
+            vectors += middles
+        }
+        let points = VoiceMath.projection(vectors, fitting: fitting.count >= 3 ? fitting : nil, clamped: false).prefix(lines).map { (x: Double($0.x), y: Double($0.y)) }
         var start = 0
         for entry in entries {
             let own = Array(points[start..<(start + entry.samples.count)])
@@ -222,7 +399,7 @@ struct VoicePlaces: Equatable, Sendable {
     }
 }
 
-/// The map drawn into a box: a circle per voice and the dots around it, none over another.
+/// The map drawn into a box: every line a dot where it lies, and a circle per voice in the middle of its dots.
 struct VoiceSwarms: Equatable {
     struct Swarm: Equatable, Identifiable {
         var id: String
@@ -230,7 +407,7 @@ struct VoiceSwarms: Equatable {
         var center: CGPoint
         /// Of the circle.
         var radius: CGFloat
-        /// How far the dots go.
+        /// How far most of the dots go.
         var reach: CGFloat
         var dots: [Dot] = []
         /// They come in from the middle outwards.
@@ -241,63 +418,95 @@ struct VoiceSwarms: Equatable {
         /// From the circle's middle.
         var offset: CGPoint
         var radius: CGFloat
-        var opacity: Double
+        /// Only there when one looks closely.
+        var isExtra = false
     }
 
     var swarms: [Swarm] = []
 
-    /// Of the circle of whoever spoke the most, in a box that is neither empty nor crowded.
-    private static let largest: CGFloat = 26
-    private static let unknown: CGFloat = 9
+    /// Of the circle of whoever spoke the most, in a box that isn't crowded.
+    private static let largest: CGFloat = 21
+    private static let unknown: CGFloat = 8.5
+    /// Between the box's edge and the voices furthest out.
+    private static let margin: CGFloat = 46
+    /// Between two circles.
+    private static let gap: CGFloat = 7
 
     init(_ places: VoicePlaces, in size: CGSize) {
         guard size.width > 80, size.height > 80, !places.voices.isEmpty else { return }
         let most = max(places.voices.map(\.speech).max() ?? 0, 1)
         swarms = places.voices.map { voice in
             guard voice.meetingId == nil else {
-                return Swarm(id: voice.id, meetingId: voice.meetingId, center: .zero, radius: Self.unknown, reach: Self.unknown + 4)
+                return Swarm(id: voice.id, meetingId: voice.meetingId, center: .zero, radius: Self.unknown, reach: Self.unknown)
             }
             // Hours against minutes: the root of the root, or one person would be all there is to see.
-            let radius = Self.largest * max(pow(voice.speech / most, 0.25), 0.5)
-            return Swarm(id: voice.id, center: .zero, radius: radius, reach: radius * 1.6 + 8)
+            let radius = Self.largest * max(pow(voice.speech / most, 0.25), 0.55)
+            return Swarm(id: voice.id, center: .zero, radius: radius, reach: radius)
         }
-        let taken = swarms.reduce(0) { $0 + .pi * $1.reach * $1.reach }
-        let scale = min(1.3, (0.42 * size.width * size.height / taken).squareRoot())
+        let taken = swarms.reduce(0) { $0 + pow($1.radius * 2 + Self.gap, 2) }
+        let scale = min(1.1, (0.26 * size.width * size.height / taken).squareRoot())
+        for index in swarms.indices { swarms[index].radius *= scale }
+
+        let x = Axis(places.voices.map(\.x), lines: places.voices.flatMap { voice in voice.lines.map { voice.x + $0.x } }, length: size.width)
+        let y = Axis(places.voices.map(\.y), lines: places.voices.flatMap { voice in voice.lines.map { voice.y + $0.y } }, length: size.height)
+        let spots = places.voices.map { CGPoint(x: x.place($0.x), y: y.place($0.y)) }
+        separate(spots, in: size)
         for index in swarms.indices {
-            swarms[index].radius *= scale
-            swarms[index].reach *= scale
-        }
-        place(places.voices, in: size)
-        for index in swarms.indices {
-            swarms[index].dots = Self.dots(places.voices[index], share: places.voices[index].speech / most, around: swarms[index], scale: scale)
+            let voice = places.voices[index]
+            let offsets = voice.lines.map { CGPoint(x: x.scale * $0.x, y: y.scale * $0.y) }
+            draw(index, offsets, durations: voice.lines.map(\.duration), share: voice.speech / most, in: size)
             let center = swarms[index].center
             swarms[index].delay = hypot((center.x / size.width - 0.5) * 2, (center.y / size.height - 0.5) * 2) * 0.28
         }
     }
 
-    /// Everyone near where their voice lies, then apart until no two swarms overlap.
-    private mutating func place(_ voices: [VoicePlaces.Voice], in size: CGSize) {
-        // Mostly by order, so that a few voices far out don't push all others into one spot.
-        let x = Self.spread(voices.map(\.x)), y = Self.spread(voices.map(\.y))
-        let room = { (swarm: Swarm) in CGRect(origin: .zero, size: size).insetBy(dx: swarm.reach, dy: swarm.reach) }
-        let targets = swarms.indices.map { index in
-            let room = room(swarms[index])
-            return CGPoint(x: room.minX + room.width * x[index], y: room.minY + room.height * y[index])
+    /// One direction of the map: what lies how far apart, as it is, with a little of the order mixed in, so that a
+    /// voice far out doesn't push all others into one spot.
+    private struct Axis {
+        var scale: CGFloat
+        private var known: [(value: Double, place: CGFloat)] = []
+
+        init(_ voices: [Double], lines: [Double], length: CGFloat) {
+            let sorted = lines.sorted()
+            var least = voices.min() ?? 0, greatest = voices.max() ?? 0
+            if sorted.count > 8 {
+                least = min(least, sorted[sorted.count / 20])
+                greatest = max(greatest, sorted[sorted.count - 1 - sorted.count / 20])
+            }
+            let room = length - 2 * VoiceSwarms.margin
+            guard greatest - least > 1e-6 else {
+                scale = 0
+                known = [(0, length / 2)]
+                return
+            }
+            scale = room / (greatest - least)
+            let order = voices.sorted()
+            for (rank, value) in order.enumerated() {
+                let exact = (value - least) / (greatest - least)
+                let even = order.count > 1 ? Double(rank) / Double(order.count - 1) : exact
+                known.append((value, VoiceSwarms.margin + room * (exact * 0.7 + even * 0.3)))
+            }
         }
-        var centers = targets
+
+        func place(_ value: Double) -> CGFloat { known.first { $0.value >= value }?.place ?? known.last?.place ?? 0 }
+    }
+
+    /// Every circle where its voice lies, or as close to that as the others let it.
+    private mutating func separate(_ spots: [CGPoint], in size: CGSize) {
+        var centers = spots
         for round in 0..<400 {
             // At first they are drawn to their places; in the end only the distance counts.
-            let pull = round < 200 ? 0.04 : 0
+            let pull = round < 250 ? 0.06 : 0
             for index in centers.indices {
-                centers[index].x += (targets[index].x - centers[index].x) * pull
-                centers[index].y += (targets[index].y - centers[index].y) * pull
+                centers[index].x += (spots[index].x - centers[index].x) * pull
+                centers[index].y += (spots[index].y - centers[index].y) * pull
             }
             var moved = false
             for first in centers.indices {
                 for second in centers.indices where second > first {
                     var dx = centers[second].x - centers[first].x, dy = centers[second].y - centers[first].y
                     var distance = hypot(dx, dy)
-                    let missing = swarms[first].reach + swarms[second].reach - distance
+                    let missing = swarms[first].radius + swarms[second].radius + Self.gap - distance
                     guard missing > 0.1 else { continue }
                     moved = true
                     if distance < 0.01 {
@@ -312,59 +521,57 @@ struct VoiceSwarms: Equatable {
                 }
             }
             for index in centers.indices {
-                let room = room(swarms[index])
-                centers[index].x = min(max(centers[index].x, room.minX), room.maxX)
-                centers[index].y = min(max(centers[index].y, room.minY), room.maxY)
+                let edge = swarms[index].radius + 4
+                centers[index].x = min(max(centers[index].x, edge), size.width - edge)
+                centers[index].y = min(max(centers[index].y, edge), size.height - edge)
             }
-            if round >= 200, !moved { break }
+            if round >= 250, !moved { break }
         }
         for index in swarms.indices { swarms[index].center = centers[index] }
     }
 
-    /// 0...1 for each value: a third where it lies between the least and the greatest, the rest its place in their order.
-    private static func spread(_ values: [Double]) -> [Double] {
-        guard let least = values.min(), let greatest = values.max(), greatest > least else { return values.map { _ in 0.5 } }
-        let order = values.indices.sorted { (values[$0], $0) < (values[$1], $1) }
-        var result = values.map { ($0 - least) / (greatest - least) * 0.35 }
-        for (rank, index) in order.enumerated() { result[index] += Double(rank) / Double(values.count - 1) * 0.65 }
-        return result
-    }
-
-    /// A handful of the person's lines: the direction and the distance are roughly theirs, and none covers another.
-    private static func dots(_ voice: VoicePlaces.Voice, share: Double, around swarm: Swarm, scale: CGFloat) -> [Dot] {
-        guard !voice.lines.isEmpty else { return [] }
-        let count = min(voice.lines.count, 6 + Int(10 * pow(share, 0.35)))
-        let lines = (0..<count).map { voice.lines[$0 * voice.lines.count / count] }
-        let angles = lines.map { atan2($0.y, $0.x) }
-        let farthest = lines.map { hypot($0.x, $0.y) }
-        let byAngle = lines.indices.sorted { (angles[$0], $0) < (angles[$1], $1) }
-        let byDistance = lines.indices.sorted { (farthest[$0], $0) < (farthest[$1], $1) }
-        var dots: [Dot] = []
-        for (rank, index) in byDistance.enumerated() {
-            let radius = (1.5 + min(lines[index].duration, 20) / 20 * 2.2) * min(scale, 1.1)
-            // All around, with more of them where more lines lie.
-            let even = Double(byAngle.firstIndex(of: index)!) / Double(count) * 2 * .pi - .pi
-            var angle = even * 0.65 + angles[index] * 0.35
-            let outward = count == 1 ? 0.3 : Double(rank) / Double(count - 1)
-            let near = swarm.radius + radius + 3, far = swarm.reach - radius
-            let distance = near + max(far - near, 0) * pow(outward, 0.8)
-            for _ in 0..<24 {
-                let offset = CGPoint(x: distance * cos(angle), y: distance * sin(angle))
-                if dots.allSatisfy({ hypot($0.offset.x - offset.x, $0.offset.y - offset.y) >= $0.radius + radius + 1.5 }) {
-                    dots.append(Dot(offset: offset, radius: radius, opacity: 0.5 - 0.26 * outward))
-                    break
-                }
-                angle += 0.27
+    /// The voice's lines around its circle, each in its direction and about as far out as it is unlike the others.
+    private mutating func draw(_ index: Int, _ offsets: [CGPoint], durations: [Double], share: Double, in size: CGSize) {
+        guard !offsets.isEmpty else { return }
+        let radius = swarms[index].radius, center = swarms[index].center
+        let usual = max(offsets.map { hypot($0.x, $0.y) }.sorted()[offsets.count / 2], 0.01)
+        // A very even voice would hide behind its circle, a very uneven one fill the map.
+        let stretch = min(max(usual, radius * 0.9), radius * 2.6) / usual
+        let shown = min(offsets.count, 9 + Int(22 * pow(share, 0.4)))
+        // Spread over all of them, so the dots shown first are as wide about as the rest.
+        let isFirst = Set((0..<shown).map { $0 * offsets.count / shown })
+        var distances: [CGFloat] = []
+        for (number, offset) in offsets.enumerated() {
+            let dot = 1.5 + min(durations[number], 20) / 20 * 2.1
+            let away = hypot(offset.x, offset.y)
+            // Out from under the circle, the further ones hardly.
+            let edge = radius + dot + 2
+            let distance = hypot(away * stretch, edge)
+            let angle = away < 0.01 ? Double(number) * 2.4 : atan2(offset.y, offset.x)
+            var place = CGPoint(x: distance * cos(angle), y: distance * sin(angle))
+            // What lies outside comes closer, each a little differently, so they don't line up at the edge.
+            let room = min(
+                place.x == 0 ? 1 : ((place.x > 0 ? size.width - center.x : center.x) - 5) / abs(place.x),
+                place.y == 0 ? 1 : ((place.y > 0 ? size.height - center.y : center.y) - 5) / abs(place.y)
+            )
+            if room < 1 {
+                let inward = max(distance * room * (0.72 + 0.28 * abs(sin(Double(number) * 12.9))), min(edge, distance * room))
+                place = CGPoint(x: inward * cos(angle), y: inward * sin(angle))
             }
+            distances.append(hypot(place.x, place.y))
+            swarms[index].dots.append(Dot(offset: place, radius: dot, isExtra: !isFirst.contains(number)))
         }
-        return dots
+        swarms[index].reach = max(distances.sorted()[min(distances.count - 1, distances.count * 3 / 4)], radius)
     }
 
-    /// The voice under the pointer, or right beside it.
+    /// The voice under the pointer, or close by.
     static func nearest(to location: CGPoint, in swarms: [Swarm]) -> Swarm? {
-        swarms
-            .map { (swarm: $0, distance: hypot($0.center.x - location.x, $0.center.y - location.y) - $0.reach) }
-            .filter { $0.distance <= 4 }
-            .min { $0.distance < $1.distance }?.swarm
+        var best: (swarm: Swarm, distance: CGFloat)?
+        for swarm in swarms {
+            let distance = hypot(swarm.center.x - location.x, swarm.center.y - location.y) - swarm.radius
+            let limit: CGFloat = swarm.meetingId == nil ? 22 : 5
+            if distance <= limit, distance < best?.distance ?? .infinity { best = (swarm, distance) }
+        }
+        return best?.swarm
     }
 }

@@ -26,6 +26,7 @@ struct HomeScreen: View {
         .background(Theme.panel)
         .navigationTitle(Text("Heute"))
         .toolbar {
+            ImportToolbarItem()
             SettingsToolbarItem()
         }
         .confirmationDialog(

@@ -34,8 +34,8 @@ struct TranscriptSection: View {
                 markers.removeFirst()
                 previous = nil
             }
-            // Consecutive lines of one speaker read as one block.
-            let continues = previous.map { $0.speakerKey == segment.speakerKey && segment.start - $0.end < 4 } ?? false
+            // Consecutive lines of one speaker read as one block, also over a moment's silence.
+            let continues = previous.map { $0.speakerKey == segment.speakerKey && segment.start - $0.end < 30 } ?? false
             if continues, query.isEmpty, let start = blockStart, case .line(let first, let block?) = result[start] {
                 result[start] = .line(first, block: block + [segment.id].compactMap { $0 })
                 result.append(.line(segment, block: nil))
@@ -111,7 +111,7 @@ struct TranscriptSection: View {
                             }
                             .font(.smallMedium)
                             .foregroundStyle(Theme.textSecondary)
-                            .padding(.top, 18)
+                            .padding(.top, 26)
                         }
                     }
                 }
@@ -134,11 +134,12 @@ struct TranscriptSection: View {
     }
 }
 
-/// One line of the transcript. The first line of a block says who spoke and when: a click on the name names the
-/// passage or the whole voice; a click on the time plays from there. Nothing appears under the pointer: what comes and
-/// goes while reading flickers.
+/// One line of the transcript. The first line of a block says who spoke, small and in the colour that person has
+/// everywhere, so the words are what is read: a click on the name names the passage or the whole voice; a click on the
+/// time plays from there. Nothing appears under the pointer: what comes and goes while reading flickers.
 struct TranscriptLine: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.compactLayout) private var compact
     let detail: MeetingDetail
     let segment: Segment
     /// The lines of the block this line starts, or nil for a line that continues one.
@@ -154,7 +155,7 @@ struct TranscriptLine: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             if showsHeader {
                 HStack(spacing: 8) {
                     if detail.speakersSettled { speakerName }
@@ -165,19 +166,19 @@ struct TranscriptLine: View {
             }
             Text(attributedText)
                 .font(.reading)
-                .lineSpacing(4)
+                .lineSpacing(5)
                 .foregroundStyle(Theme.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, showsHeader ? 18 : 4)
+        .padding(.top, showsHeader ? 26 : 6)
         .padding(.horizontal, 8)
         .padding(.bottom, 2)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isFocused ? Theme.selectionFill : (isPlaying ? Theme.groupHeader : .clear))
-                .padding(.top, showsHeader ? 12 : 0)
+                .padding(.top, showsHeader ? 20 : 2)
         )
         .padding(.horizontal, -8)
         .animation(Theme.quick, value: isPlaying)
@@ -185,16 +186,18 @@ struct TranscriptLine: View {
 
     private var speaker: MeetingSpeaker? { detail.speaker(for: segment.speakerKey) }
 
-    /// The name, which opens who said this passage.
+    /// The speaker's circle and name, which open who said this passage. Where the page has a margin the circle hangs in
+    /// it, so the names stand in one line with the words.
     private var speakerName: some View {
         Button { asksWho = true } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 7) {
+                if !hangs { circle(size: Platform.isMobile ? 22 : 20) }
                 Text(detail.settledName(for: segment.speakerKey))
-                    .font(.uiSemibold)
-                    .foregroundStyle(speaker?.needsReview == true ? Theme.textSecondary : Theme.text)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Theme.textTertiary)
+                    .font(Platform.isMobile ? .footnote.weight(.semibold) : .system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(nameColor)
+            }
+            .overlay(alignment: .leading) {
+                if hangs { circle(size: 24).offset(x: -35) }
             }
             .contentShape(Rectangle().inset(by: -4))
         }
@@ -206,6 +209,25 @@ struct TranscriptLine: View {
         .popover(isPresented: $asksWho, arrowEdge: .bottom) {
             PassagePanel(detail: detail, speakerKey: segment.speakerKey, lines: passage)
         }
+    }
+
+    private var hangs: Bool { !compact && !Platform.isMobile }
+
+    private func circle(size: CGFloat) -> some View {
+        Avatar(kind: kind, size: size, isSoft: true)
+    }
+
+    private var person: Person? { speaker?.personId.flatMap { detail.people[$0] } }
+
+    private var kind: Avatar.Kind {
+        let name = detail.settledName(for: segment.speakerKey)
+        if speaker?.isMe == true || person?.isMe == true { return .me(name: person?.name ?? model.me?.name ?? name) }
+        return person.map { .person(name: $0.name) } ?? .unknown(label: name)
+    }
+
+    private var nameColor: Color {
+        if case .person(let name) = kind { return Theme.tint(for: name).ink }
+        return Theme.textSecondary
     }
 
     private var passage: [Segment] {
@@ -221,7 +243,7 @@ struct TranscriptLine: View {
             play()
         } label: {
             Text(TimeFormat.clock(segment.start))
-                .font(.small)
+                .font(.tiny)
                 .monospacedDigit()
                 .foregroundStyle(Theme.textTertiary)
                 .contentShape(Rectangle().inset(by: -4))

@@ -109,8 +109,7 @@ struct EngineStatusLine: View {
 
 // MARK: - Toolbar
 
-/// The user's own circle at the top right of each tab's first screen, which leads to the settings, as in the App Store
-/// (the iPad's sidebar has it at the bottom).
+/// At the top right of each tab's first screen: the settings (the iPad's sidebar has them at the bottom).
 struct SettingsToolbarItem: ToolbarContent {
     @Environment(MobileNavigation.self) private var navigation
     @Environment(\.wideLayout) private var wide
@@ -118,16 +117,29 @@ struct SettingsToolbarItem: ToolbarContent {
     var body: some ToolbarContent {
         if !wide {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    navigation.sheet = .settings(nil)
-                } label: {
-                    ProfilePicture(size: 34)
+                Button { navigation.sheet = .settings(nil) } label: {
+                    Label("Einstellungen", systemImage: "gearshape")
                 }
-                .buttonStyle(PlainPressStyle())
-                .accessibilityLabel(Text("Einstellungen"))
                 .accessibilityIdentifier("settings")
             }
-            .sharedBackgroundVisibility(.hidden)
+        }
+    }
+}
+
+/// On the iPhone's start page, beside the settings: takes in a recording made elsewhere (the iPad's sidebar has it).
+struct ImportToolbarItem: ToolbarContent {
+    @Environment(MobileNavigation.self) private var navigation
+    @Environment(\.wideLayout) private var wide
+
+    var body: some ToolbarContent {
+        if !wide {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { navigation.importing = true } label: {
+                    Label("Audiodatei importieren …", systemImage: "square.and.arrow.down")
+                }
+                .accessibilityIdentifier("import")
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
     }
 }
@@ -147,7 +159,7 @@ struct RecordAccessory: View {
                 .padding(.leading, 10)
                 .padding(.trailing, 6)
         } else {
-            StartRecordingControl(isTight: placement == .inline, namesMeeting: navigation.tab != .meetings) { navigation.importing = true }
+            StartRecordingControl(isTight: placement == .inline, namesMeeting: navigation.tab != .meetings)
         }
     }
 }

@@ -576,38 +576,16 @@ struct RecordingControls: View {
     }
 }
 
-/// The same bar while nothing is recorded, where meetings come from: one big button that starts a recording, with the
-/// meeting it would record, and a small one that takes a recording made elsewhere.
+#if os(iOS)
+/// The same bar on the iPhone while nothing is recorded: one big button that starts a recording, with the meeting it
+/// would record.
 struct StartRecordingControl: View {
     @Environment(AppModel.self) private var model
     var isTight = false
     /// Says which meeting it would record. Off where the page says so.
     var namesMeeting = true
-    var importFiles: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            record
-            if !isTight {
-                Button(action: importFiles) {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: Platform.isMobile ? 17 : 14, weight: .medium))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: Platform.isMobile ? 48 : 44)
-                        .frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PlainPressStyle())
-                .help("Audiodatei importieren …")
-                .accessibilityLabel("Audiodatei importieren …")
-                .accessibilityIdentifier("import")
-                .debugFrame("import")
-                .padding(.trailing, 4)
-            }
-        }
-    }
-
-    private var record: some View {
         Button {
             Task { await model.startRecording() }
         } label: {
@@ -618,9 +596,9 @@ struct StartRecordingControl: View {
                     .padding(3)
                     .overlay(Circle().strokeBorder(Theme.textTertiary.opacity(0.5), lineWidth: 1.5))
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Aufnehmen").font(Platform.isMobile ? .callout.weight(.semibold) : .system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text("Aufnehmen").font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
                     if !isTight, namesMeeting, let next = model.imminentMeeting {
-                        Text(next.title).font(Platform.isMobile ? .footnote : .system(size: 12)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                        Text(next.title).font(.footnote).foregroundStyle(Theme.textSecondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -630,10 +608,9 @@ struct StartRecordingControl: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainPressStyle())
-        .help("Aufnahme starten (⌘R)")
         .accessibilityLabel(Text("Aufnahme starten"))
         .accessibilityValue(model.imminentMeeting?.title ?? "")
         .accessibilityIdentifier("record")
-        .debugFrame("record")
     }
 }
+#endif

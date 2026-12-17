@@ -291,15 +291,20 @@ extension AppModel {
 /// With the day's title: the date, and whose voices wait for a name, which is a link.
 struct HomeStatusLine: View {
     @Environment(AppModel.self) private var model
-    var now: Date
+    /// The day stands in front, unless the page's title says it.
+    var now: Date?
+
+    static func day(_ date: Date) -> String { date.formatted(Date.FormatStyle(locale: AppLocale.current).weekday(.wide).day().month(.wide)) }
 
     var body: some View {
         let voices = model.reviews.count
-        let day = now.formatted(Date.FormatStyle(locale: AppLocale.current).weekday(.wide).day().month(.wide))
+        let day = now.map(Self.day)
         let link = voices > 0 ? SentenceLink(text: String(localized: "\(voices) Stimmen ohne Namen", comment: "plural: voices in a meeting nobody has named yet"), id: "voices") : nil
-        LinkedSentence(text: [day, link?.text].compactMap { $0 }.joined(separator: " · "), links: [link].compactMap { $0 }) { _ in model.startNaming() }
-            .font(Platform.isMobile ? .subheadline : .system(size: 13.5))
-            .accessibilityIdentifier("home.open")
+        if day != nil || link != nil {
+            LinkedSentence(text: [day, link?.text].compactMap { $0 }.joined(separator: " · "), links: [link].compactMap { $0 }) { _, _ in model.startNaming() }
+                .font(Platform.isMobile ? .subheadline : .system(size: 13.5))
+                .accessibilityIdentifier("home.open")
+        }
     }
 }
 
@@ -315,7 +320,8 @@ struct SentenceLink {
 struct LinkedSentence: View {
     var text: String
     var links: [SentenceLink]
-    var action: (String) -> Void
+    /// What was clicked, and where it stands in the sentence.
+    var action: (String, CGRect) -> Void
 
     var body: some View {
         sentence
@@ -324,7 +330,7 @@ struct LinkedSentence: View {
             .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
                 GeometryReader { geometry in
                     ForEach(Array(Self.targets(in: layouts, geometry).enumerated()), id: \.offset) { _, target in
-                        LinkTarget(link: links[target.link]) { action(links[target.link].id) }
+                        LinkTarget(link: links[target.link]) { action(links[target.link].id, target.rect) }
                             .frame(width: target.rect.width + 4, height: target.rect.height + (Platform.isMobile ? 14 : 6))
                             .position(x: target.rect.midX, y: target.rect.midY)
                     }
