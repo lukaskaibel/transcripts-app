@@ -122,6 +122,7 @@ final class DebugRemote {
                 meeting.status = fraction < 1 ? .processing : .ready
                 meeting.progress = fraction
             }
+            if fraction >= 1 { model.showFinished(bits[0]) }
         case "closelive":
             model.showsLive = false
         case "resize":

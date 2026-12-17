@@ -215,8 +215,10 @@ extension HomeRow {
         var picture = Picture.people(TalkShare.of(row.speakers, person: model.person))
         var line: String?
         if let finishing {
-            picture = finishing.current == nil ? .waiting : .finishing(finishing.progress)
-            line = finishing.current == nil
+            picture = finishing.isWaiting ? .waiting : .finishing(finishing.progress)
+            line = finishing.isFinished
+                ? String(localized: "Fertig", comment: "processing step: everything is done")
+                : finishing.isWaiting
                 ? String(localized: "Wartet", comment: "processing step: waiting in line to be transcribed")
                 : String(localized: "Wird fertiggestellt", comment: "after a recording: the meeting is being transcribed and summarized")
         } else if row.meeting.status == .failed {

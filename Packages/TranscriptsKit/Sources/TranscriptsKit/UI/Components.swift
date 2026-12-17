@@ -59,7 +59,7 @@ struct Avatar: View {
         startPoint: .top, endPoint: .bottom
     )
 
-    private static let softGrey = Color(light: 0xE2E4E9, dark: 0x3E4047)
+    static let softGrey = Color(light: 0xE2E4E9, dark: 0x3E4047)
 
     static func initials(_ name: String) -> String {
         let parts = name.split(whereSeparator: { $0 == " " || $0 == "-" }).filter { !$0.isEmpty }

@@ -27,12 +27,25 @@ struct FinishingTests {
     @Test func withoutASummaryTheVoicesComeLast() throws {
         let quiet = try #require(finishing(.processing, 0.9, endsWithSummary: false))
         #expect(quiet.stages == [.echo, .words, .voices])
-        #expect(finishing(.ready, 1, endsWithSummary: false) == nil)
+        // Its pass ended: done, with every step ticked.
+        let done = try #require(finishing(.ready, 1, endsWithSummary: false))
+        #expect(done.isFinished && done.progress == 1 && !done.isWaiting)
+        #expect(done.stages.allSatisfy(done.isDone))
+    }
+
+    @Test func aMeetingJustFinishedStaysDoneForAMoment() throws {
+        var meeting = Meeting(title: "Weekly")
+        meeting.status = .ready
+        meeting.progress = 1
+        let done = try #require(Finishing(meeting: meeting, isCall: true, isRunning: false, endsWithSummary: true, justFinished: true))
+        #expect(done.isFinished && done.progress == 1)
+        #expect(done.stages == [.echo, .words, .voices, .summary] && done.stages.allSatisfy(done.isDone))
+        #expect(Finishing(meeting: meeting, isCall: true, isRunning: false, endsWithSummary: true) == nil)
     }
 
     @Test func aWaitingMeetingIsInNoStage() throws {
         let waiting = try #require(finishing(.processing, isRunning: false))
-        #expect(waiting.current == nil && waiting.progress == nil)
+        #expect(waiting.current == nil && waiting.progress == nil && waiting.isWaiting)
         #expect(!waiting.isDone(.echo))
     }
 
