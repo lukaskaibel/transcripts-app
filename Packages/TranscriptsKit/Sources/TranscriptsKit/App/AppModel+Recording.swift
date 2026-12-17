@@ -149,7 +149,7 @@ extension AppModel {
         ), library: voiceLibrary.isEmpty ? nil : voiceLibrary, sources: file.flatMap { try? FileAudioSource(url: $0) }.map { [.microphone: $0] }, continuing: previous)
     }
 
-    /// What follows the start of a recording: the live window if wanted, the live summary.
+    /// What follows the start of a recording: the live transcript if wanted, the live summary.
     private func didStart(_ session: RecordingSession) {
         if let message = session.errorMessage {
             showToast(String(localized: "Systemaudio wird nicht aufgenommen"), message, isError: true)
@@ -288,7 +288,7 @@ extension AppModel {
         }
     }
 
-    /// Turns the live summary on or off from the live window.
+    /// Turns the live summary on or off from the live page.
     public func setLiveSummary(_ enabled: Bool) {
         settings.liveSummary = enabled
         if enabled {

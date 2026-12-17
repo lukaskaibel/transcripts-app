@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the app is doing right now, as a dot or a spinner: recording, processing, loading the models, ready.
-/// The Mac shows it at the bottom of the sidebar, iPhone and iPad under the title of the meetings.
+/// It stands under the title of the start page, and at the bottom of the iPad's sidebar.
 struct StatusIndicator: View {
     @Environment(AppModel.self) private var model
 

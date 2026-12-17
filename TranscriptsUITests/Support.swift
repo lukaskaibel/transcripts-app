@@ -80,6 +80,8 @@ class AppTestCase: XCTestCase {
             (container ?? app).swipeUp(velocity: .slow)
             swipes += 1
         }
+        // A tap on a list that still rolls only stops it.
+        if swipes > 0 { Thread.sleep(forTimeInterval: 0.8) }
     }
 
     private func behindBars(_ element: XCUIElement) -> Bool {

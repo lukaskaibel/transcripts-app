@@ -110,7 +110,7 @@ public final class AppSettings {
         if let since = defaults.object(forKey: Keys.inboxSince) as? Date {
             inboxSince = since
         } else {
-            // What happened before the inbox existed is known already.
+            // What was written before the app kept track is known already.
             let now = Date()
             defaults.set(now, forKey: Keys.inboxSince)
             inboxSince = now
@@ -188,7 +188,7 @@ public final class AppSettings {
     public var hiddenMeetings: [HiddenCalendarItem] {
         didSet { defaults.set(try? JSONEncoder().encode(hiddenMeetings), forKey: Keys.hiddenMeetings) }
     }
-    /// Summaries and tasks from before this moment don't show up in the inbox.
+    /// Summaries from before this moment don't count as new.
     public var inboxSince: Date { didSet { defaults.set(inboxSince, forKey: Keys.inboxSince) } }
     /// When the user last saw each meeting's summary.
     public var openedSummaries: [String: Date] {

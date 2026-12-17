@@ -22,6 +22,14 @@ public enum TimeFormat {
         return rest == 0 ? String(localized: "\(hours) h", comment: "hours, short") : String(localized: "\(hours) h \(rest) min", comment: "hours and minutes, short")
     }
 
+    /// "42 Minuten", "1 Stunde, 12 Minuten", "38 Sekunden": written out, for a sentence.
+    public static func longDuration(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let units: Set<Duration.UnitsFormatStyle.Unit> = total < 60 ? [.seconds] : [.hours, .minutes]
+        let rounded = total < 60 ? total : (total + 30) / 60 * 60
+        return Duration.seconds(rounded).formatted(.units(allowed: units, width: .wide).locale(locale))
+    }
+
     /// The interface's language, with the user's region.
     private static var locale: Locale { AppLocale.current }
 

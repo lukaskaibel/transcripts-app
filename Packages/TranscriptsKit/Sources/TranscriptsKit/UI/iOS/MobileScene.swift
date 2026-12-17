@@ -71,7 +71,10 @@ struct MobileRoot: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $navigation.showsLive) {
+        .fileImporter(isPresented: $navigation.importing, allowedContentTypes: AppModel.importableTypes, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { model.importAudio(urls) }
+        }
+        .sheet(isPresented: $navigation.showsLive) {
             LiveScreen()
                 .environment(model)
                 .environment(navigation)
@@ -120,9 +123,7 @@ struct MobileRoot: View {
             navigation.open(meeting: id)
         case .section(let section)?:
             navigation.tab = switch section {
-            case .inbox: .inbox
             case .meetings: .meetings
-            case .tasks: .tasks
             case .people: .people
             }
         case nil:
@@ -194,23 +195,12 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var navigation = navigation
         TabView(selection: $navigation.tab) {
-            Tab(AppModel.Section.inbox.title, systemImage: "tray", value: MobileTab.inbox) {
+            Tab(String(localized: "Heute"), systemImage: "waveform", value: MobileTab.meetings) {
                 if wide {
-                    MeetingSplit(tab: .inbox) { InboxScreen() }
+                    MeetingSplit { HomeScreen() }
                 } else {
-                    TabStack(tab: .inbox) { InboxScreen() }
+                    TabStack(tab: .meetings) { HomeScreen() }
                 }
-            }
-            .badge(model.inbox.count)
-            Tab(AppModel.Section.meetings.title, systemImage: "list.bullet.rectangle", value: MobileTab.meetings) {
-                if wide {
-                    MeetingSplit(tab: .meetings) { MeetingsScreen() }
-                } else {
-                    TabStack(tab: .meetings) { MeetingsScreen() }
-                }
-            }
-            Tab(AppModel.Section.tasks.title, systemImage: "checkmark.circle", value: MobileTab.tasks) {
-                TabStack(tab: .tasks) { TasksScreen() }
             }
             Tab(AppModel.Section.people.title, systemImage: "person.2", value: MobileTab.people) {
                 if wide {
@@ -293,11 +283,11 @@ struct RouteDestination: View {
     }
 }
 
-/// On a wide iPad: a list of meetings (or the inbox) with the meeting picked from it beside, as on the Mac.
+/// On a wide iPad: the start page with the meeting picked from it beside.
 struct MeetingSplit<List: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(MobileNavigation.self) private var navigation
-    var tab: MobileTab
+    private let tab = MobileTab.meetings
     @ViewBuilder var list: List
 
     var body: some View {
@@ -316,11 +306,9 @@ struct MeetingSplit<List: View>: View {
                             .id(id)
                     } else {
                         MobileEmptyState(
-                            systemImage: tab == .inbox ? "tray" : "waveform",
+                            systemImage: "waveform",
                             title: String(localized: "Kein Meeting ausgewählt"),
-                            message: tab == .inbox
-                                ? String(localized: "Wähle links etwas aus dem Eingang.")
-                                : String(localized: "Wähle links ein Meeting oder nimm ein neues auf.")
+                            message: String(localized: "Wähle links ein Meeting oder nimm ein neues auf.")
                         )
                         .background(Theme.panel)
                     }
@@ -339,7 +327,7 @@ struct MeetingSplit<List: View>: View {
 
 // MARK: - iPad sidebar
 
-/// At the top of the iPad's sidebar, as at the top of the Mac's: the record button, and the settings.
+/// At the top of the iPad's sidebar, where meetings come from: the record button, and the one that imports.
 struct SidebarHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(MobileNavigation.self) private var navigation
@@ -348,9 +336,9 @@ struct SidebarHeader: View {
         HStack(spacing: 8) {
             MobileRecordButton()
             Button {
-                navigation.sheet = .settings(nil)
+                navigation.importing = true
             } label: {
-                Image(systemName: "slider.horizontal.3")
+                Image(systemName: "square.and.arrow.down")
                     .font(.system(size: 17, weight: .regular))
                     .foregroundStyle(Theme.textSecondary)
                     .frame(width: 44, height: 44)
@@ -359,8 +347,8 @@ struct SidebarHeader: View {
                     .hoverEffect(.highlight)
             }
             .buttonStyle(PlainPressStyle())
-            .accessibilityLabel(Text("Einstellungen"))
-            .accessibilityIdentifier("settings")
+            .accessibilityLabel(Text("Audiodatei importieren …"))
+            .accessibilityIdentifier("import")
         }
         .padding(.trailing, -10)
     }
@@ -428,12 +416,25 @@ struct MobileRecordButton: View {
     }
 }
 
-/// What the app is doing, at the bottom of the iPad's sidebar, as at the bottom of the Mac's.
+/// The settings, and what the app is doing, at the bottom of the iPad's sidebar.
 struct SidebarStatus: View {
     @Environment(AppModel.self) private var model
+    @Environment(MobileNavigation.self) private var navigation
 
     var body: some View {
-        EngineStatusLine()
+        HStack(spacing: 12) {
+            Button { navigation.sheet = .settings(nil) } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 19))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+                .buttonStyle(PlainPressStyle())
+                .accessibilityLabel(Text("Einstellungen"))
+                .accessibilityIdentifier("settings")
+            EngineStatusLine()
+        }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -472,19 +473,13 @@ struct MobileCommands: Commands {
             .keyboardShortcut("k", modifiers: .command)
             .disabled(unavailable)
             Divider()
-            Button(AppModel.Section.inbox.title) { navigation?.tab = .inbox }
+            Button("Heute") { navigation?.tab = .meetings }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(unavailable)
-            Button("Alle Meetings") { navigation?.tab = .meetings }
+            Button(AppModel.Section.people.title) { navigation?.tab = .people }
                 .keyboardShortcut("2", modifiers: .command)
                 .disabled(unavailable)
-            Button(AppModel.Section.tasks.title) { navigation?.tab = .tasks }
-                .keyboardShortcut("3", modifiers: .command)
-                .disabled(unavailable)
-            Button(AppModel.Section.people.title) { navigation?.tab = .people }
-                .keyboardShortcut("4", modifiers: .command)
-                .disabled(unavailable)
-            Button("Live-Fenster") { navigation?.showsLive = model.isRecording }
+            Button("Live-Transkript") { navigation?.showsLive = model.isRecording }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(!model.isRecording)
             Divider()

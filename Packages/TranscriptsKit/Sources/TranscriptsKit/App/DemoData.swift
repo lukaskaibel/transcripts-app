@@ -82,7 +82,10 @@ enum DemoData {
         ]
         for (id, title, start, duration, assignments, persons, summarized) in others {
             let meeting = Meeting(id: id, title: title, startedAt: start, duration: duration, status: .ready, source: "Zoom", language: t.language, progress: 1, transcriptionModel: "Parakeet Ultra")
-            var speakers = [MeetingSpeaker(meetingId: id, key: "me", label: Strings.meLabel, personId: me.id, assignment: .confirmed, confidence: 1, talkTime: duration * 0.25, channel: .microphone)]
+            // Nobody says as much as the next: one leads, and how much the user says differs from meeting to meeting.
+            let parts = [1, 0.55, 0.32, 0.12].prefix(assignments.count)
+            let mine = [0.3, 0.12, 0.05, 0.22][id.utf8.count % 4]
+            var speakers = [MeetingSpeaker(meetingId: id, key: "me", label: Strings.meLabel, personId: me.id, assignment: .confirmed, confidence: 1, talkTime: duration * mine, channel: .microphone)]
             var lines: [(String, Double, Double, String)] = [("me", 4, 10, t.hello)]
             var lineVoices: [String: [Float]] = ["me": voices[me.id]!]
             for (index, assignment) in assignments.enumerated() {
@@ -91,7 +94,7 @@ enum DemoData {
                 lineVoices[key] = person.map { voices[$0.id]! } ?? randomVoice()
                 speakers.append(MeetingSpeaker(
                     meetingId: id, key: key, label: Strings.speakerLabel(index + 1), personId: person?.id, assignment: assignment,
-                    confidence: person == nil ? 0 : 0.8, talkTime: duration * 0.6 / Double(assignments.count),
+                    confidence: person == nil ? 0 : 0.8, talkTime: duration * (0.85 - mine) * parts[index] / parts.reduce(0, +),
                     embedding: (person.map { jitter(voices[$0.id]!, 0.1) } ?? randomVoice()).embeddingData,
                     sampleStart: 12 + Double(index) * 20, sampleEnd: 22 + Double(index) * 20, channel: .system
                 ))
@@ -326,7 +329,10 @@ enum DemoData {
         let minute = calendar.component(.minute, from: soon)
         let nextHalfHour = calendar.date(bySettingHour: calendar.component(.hour, from: soon), minute: minute < 30 ? 30 : 0, second: 0, of: soon)!
             .addingTimeInterval(minute < 30 ? 0 : 3600)
-        let planning = max(calendar.date(byAdding: .hour, value: 14, to: today)!, nextHalfHour)
+        // `-demo.soon <minutes>`: so soon (or, negative, running for so long) that it stands out on the start page.
+        let planning = UserDefaults.standard.object(forKey: "demo.soon") == nil
+            ? max(calendar.date(byAdding: .hour, value: 14, to: today)!, nextHalfHour)
+            : Date().addingTimeInterval(UserDefaults.standard.double(forKey: "demo.soon") * 60)
         let hoffmann = calendar.date(byAdding: DateComponents(day: 1, hour: 9, minute: 30), to: today)!
         return [
             UpcomingMeeting(eventId: "e-planning", title: t.upcoming[0], start: planning, end: planning.addingTimeInterval(3600),
@@ -386,7 +392,7 @@ extension AppModel {
 }
 
 extension AppModel {
-    /// A pretend recording for screenshots of the live window and the menu bar, and for trying the recording screen on
+    /// A pretend recording for screenshots of the live transcript and the menu bar, and for trying the recording screen on
     /// iPhone and iPad.
     func startDemoRecording() {
         guard isDemo, recording == nil else { return }

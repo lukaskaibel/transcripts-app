@@ -40,11 +40,9 @@ final class RealRecordingTests: AppTestCase {
         // The meeting opens while it is processed, its lines not yet anyone's.
         wait(element("meeting.processing"), 20)
         snapshot("Real recording, processing")
-        button("Transkript").tap()
-        snapshot("Real recording, processing, transcript")
         waitGone(element("meeting.processing"), 400)
-        snapshot("Real recording, processed, transcript")
-        button("Zusammenfassung").tap()
         snapshot("Real recording, processed")
+        app.swipeUp(velocity: .fast)
+        snapshot("Real recording, processed, transcript")
     }
 }

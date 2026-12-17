@@ -20,10 +20,9 @@ All notable changes to this project are recorded here. The format follows
   the screen. It records the room through the built-in microphone, with a live transcript, tells the voices apart
   afterwards and names the ones it knows, all on the device. On the iPhone, *Record* sits above the tab bar on every
   screen and turns into the running recording's time, level, pause and stop; the recording screen has the transcript
-  and the buttons to mark, pause and stop. Inbox, Meetings with today's day plan, Action Items, People with the voice
-  map, and Search; a planned meeting offers to record it. The iPad has a sidebar like the Mac, the list with the
-  meeting beside it, the inspector when there is room and the live summary beside the live transcript, and the Mac's
-  keyboard shortcuts. *Who is this?*, the summary, the speakers and the settings are the Mac's own views laid out for
+  and the buttons to mark, pause and stop. Today, People with the voice map, and Search; a planned
+  meeting offers to record it. The iPad has a sidebar, the list with the meeting beside it, and the Mac's keyboard
+  shortcuts. *Who is this?*, the summary, the speakers and the settings are the Mac's own views laid out for
   a narrow screen. A phone call interrupts a recording, which carries on afterwards, and on iOS 26
   a meeting goes on being processed with the screen locked.
 - **iCloud sync.** Settings › General › iCloud keeps meetings, people and the voices the app learned the same on your
@@ -38,14 +37,8 @@ All notable changes to this project are recorded here. The format follows
   Live Activity: its title, a clock that keeps running, the markers, and buttons to pause, mark a moment and stop,
   without opening the app. *Record a Meeting* starts a recording from Control Center, the Lock Screen, the Action
   Button, Siri or Shortcuts.
-- **A sidebar for your day.** Below *Inbox*, *All Meetings*, *Action Items* and *People*, the sidebar shows today: the
-  calendar's meetings and your recordings in one list from the morning on, with their times, and meetings you didn't
-  record greyed out. Tomorrow folds away below, then the latest meetings; one click opens a recording. *Inbox* gathers
-  what waits after a meeting: new summaries and voices without a name. *Action Items* lists the open tasks of every
-  meeting, all or only yours. ⌘1–⌘4 go to Inbox, All Meetings, Action Items and People. A meeting opened from the
-  inbox, the action items or People goes back there.
 - **Only your meetings.** Calendar events with guests that you're neither among nor organizing (a team's shared
-  calendar, a colleague's) no longer show up in the sidebar or remind you. *Not my meeting* in an event's popover,
+  calendar, a colleague's) no longer show up on the start page or remind you. *Not my meeting* in an event's popover,
   its context menu or the reminder hides a series or everything from its calendar; Settings › General lists what's
   hidden and brings it back. A meeting that is in two calendars shows once.
 - **A website** at [lukaskaibel.github.io/transcripts-app](https://lukaskaibel.github.io/transcripts-app/): the app
@@ -76,6 +69,45 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The voice map is a picture instead of a chart.** It stands at the top of People all the time, without a frame, a
+  legend or a switch: each dot is something a person said, in their own colour, where it lies among the others, and their
+  circle stands in the middle, larger the more the app has heard of them. Where two people sound alike, their dots
+  mingle. The circles spring up one after another when the page opens. The pointer on someone, there or in the list,
+  brings them forward with their name while the others step back. A click goes closer: all their dots, and beside them
+  how many meetings and how long they have spoken, whom they sound like, their voice to listen to, and the way to
+  everything else. A dashed circle asks who it is.
+  The dots in a person's own window have lost their frame too and wear the same colour.
+- **One list instead of a sidebar.** The window opens on *Today*: the meeting that runs or starts within ten minutes in
+  a box of its own, with when it starts, who is invited and the buttons to join and to record it, then today's other
+  meetings and recordings, and below them everything before, by week and month. Each meeting shows everyone who spoke as
+  a circle in front of its name, in a colour of their own and as large as their part of the conversation; the same
+  circles stand large beside the title on the meeting's page, where a click lists everyone. The line under the title has the date and,
+  when there are any, the voices without a name. Sidebar, inbox and inspector are gone: a meeting is one page with its
+  summary and its transcript below each other, and the line under its title says when it was and with whom. On the
+  Mac the title bar switches between *Today* and *People* (⌘1, ⌘2) and holds the search and the settings, and at the
+  bottom are the record button and a separate one that imports. On the iPhone the tabs and the record button are at the
+  bottom, import and settings at the top right.
+- **The transcript is easier to read.** Who speaks stands small above their words, with their circle and in their colour,
+  so a name no longer looks like a sentence; the words have more room, and someone who goes on after a pause isn't
+  named again.
+- **A meeting slides in from the side.** The list moves away under it and comes back the same way, as on the iPhone; with
+  *Reduce Motion* it fades.
+- **After a recording the meeting says what is happening to it.** One large ring with the percentage and the steps below
+  it: take the echo out of the microphone, write everything down and tell the voices apart, recognise the voices you
+  know, write the summary. It replaces the bar with the quick live transcript below it, which would have changed under
+  your eyes; in the list the meeting's ring fills too.
+- **The sound while recording moves evenly.** The bars glide past instead of jumping on ten times a second, in the bar, the
+  live transcript and the menu bar, and cost less power.
+- **The recording plays at the bottom, like the song in Music.** A glass bar over every page shows the time, the sound,
+  pause and stop. A click slides the live transcript up over the window (a sheet on iPhone and iPad); the × at the top
+  left, Esc or ⌘L closes it, and the recording runs on. It replaces the live window.
+- **The live transcript reads like lyrics.** Large words that fade in one after another as they are spoken, the newest
+  at the bottom, older lines fading out above. *So Far* shows the live summary, the tasks heard and your own notes.
+- **Naming a voice is one question.** Click "2 voices without a name" under a meeting's title: the sample plays, the app
+  says whom it thinks it is and why, and *Yes* or *Someone Else* settles it. A click on a name there lists everyone who
+  spoke, to change any of them. A click on a name in the transcript opens the same kind of panel, *Who says this?*: the
+  passage to listen to and the people of the meeting to give it to, or the whole voice. A click on a passage's time
+  plays it from there; the button that came up under the pointer is gone.
 - **Far fewer voices to name.** A few seconds of speech that the voice separation made a speaker of their own now join
   the person in the meeting they clearly sound like, line by line, instead of waiting for a name. What counts is how far
   that person is ahead of everyone else, since a short answer never sounds as much like someone as a long turn does. The
@@ -91,7 +123,7 @@ All notable changes to this project are recorded here. The format follows
   next to a problem with the sound. Without a recording it starts one with one big button, under the meeting that is
   about to begin. The last meetings show whether they are summarized or still being processed. Settings › Recording no
   longer has *Show Floating Bar*.
-- **Lines the app isn't sure about read like lyrics.** The ⓘ next to a person in the inspector opens *Who's Speaking?*:
+- **Lines the app isn't sure about read like lyrics.** The ⓘ next to a person in the list of voices opens *Who's Speaking?*:
   every line in question, bold and in colour among the grey lines said around it, one tab for each group of lines that
   sounds like someone else and one for the lines the app moved. Played, the lines come one after another, each cut to
   where the voice is and from its own side of the call only, so a line of "Um," that ran on for 13 seconds of you
@@ -113,7 +145,7 @@ All notable changes to this project are recorded here. The format follows
   the invitees, everyone known, a new name, you, or nobody in particular). The suggestion cards, the name chips in the
   transcript and the numbered list are gone. A click on a speaker's name in the transcript names the voice, or with
   *Only This Passage* gives just those lines to someone else; lines the app moved and a speaker who sounds like two
-  voices wait behind the ⓘ next to the person in the inspector.
+  voices wait behind the ⓘ next to the person in the list of voices.
 
 - **Summaries go into detail.** Below the overview, decisions, action items and open questions, the summary now goes
   through every topic of the meeting with what was reported, the arguments, who does what and where it landed. Each part has a button that copies it (on the Mac when the pointer is over it), the action items copy as a
@@ -123,8 +155,14 @@ All notable changes to this project are recorded here. The format follows
 
 - The app asks for the microphone in words that fit the Mac, the iPhone and the iPad alike.
 
+### Removed
+
+- **The list of everyone's open action items.** It only ever grew. Action items stay where they were agreed, in the
+  summary of their meeting, to check off and to copy.
+
 ### Fixed
 
+- **On the iPhone, the name of a speaker in the transcript opens its menu.** The text below it took the tap.
 - **The microphone records while a browser call uses it too.** When Meet in Zen (or another app with Apple's voice
   processing) took the MacBook's microphone, macOS handed Transcripts the microphone's three raw channels without a
   speaker layout; mixing them down failed, so the recording got exact silence and the menu bar showed *Fix…* although

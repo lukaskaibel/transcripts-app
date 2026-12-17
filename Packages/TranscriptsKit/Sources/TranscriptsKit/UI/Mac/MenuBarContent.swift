@@ -192,7 +192,8 @@ private struct MenuBarRecorder: View {
                     .monospacedDigit()
                     .foregroundStyle(paused ? Theme.textSecondary : Theme.text)
                 Spacer(minLength: 0)
-                LevelWaveform(level: { session.waveformLevel() }, bars: 24, height: 26, running: !paused)
+                LevelWaveform(level: { session.waveformLevel() }, height: 26, running: !paused)
+                    .frame(width: 118)
             }
             news
                 .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .topLeading)
@@ -245,7 +246,7 @@ private struct MenuBarRecorder: View {
         return "… " + tail[start...]
     }
 
-    /// Pause, stop and a marker, as in the live window: stop in the middle and the widest, since it is what's wanted
+    /// Pause, stop and a marker, as in the recording's bar: stop in the middle and the widest, since it is what's wanted
     /// most and can't be missed.
     private func controls(paused: Bool) -> some View {
         HStack(spacing: 8) {

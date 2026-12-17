@@ -301,7 +301,7 @@ struct RecordingSettings: View {
             }
             Section("Während der Aufnahme") {
                 #if os(macOS)
-                Toggle("Live-Fenster öffnen", isOn: $settings.openLiveWindow)
+                Toggle("Live-Transkript zeigen", isOn: $settings.openLiveWindow)
                 #endif
                 Toggle("Aufnahme beenden, wenn das Meeting vorbei ist", isOn: $settings.autoStopRecordings)
                 #if os(macOS)

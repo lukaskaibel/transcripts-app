@@ -2,13 +2,14 @@ import SwiftUI
 
 struct TranscriptSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.compactLayout) private var compact
     let detail: MeetingDetail
     @State private var filter = ""
     @State private var searching = false
     @FocusState private var searchFocused: Bool
 
     private enum Item: Identifiable {
-        /// A line; the first of a block carries the block's lines, which "Nur diese Passage" gives to someone else.
+        /// A line; the first of a block carries the block's lines, which the name's menu gives to someone else.
         case line(Segment, block: [Int64]?)
         case marker(Marker)
 
@@ -33,8 +34,8 @@ struct TranscriptSection: View {
                 markers.removeFirst()
                 previous = nil
             }
-            // Consecutive lines of one speaker read as one block.
-            let continues = previous.map { $0.speakerKey == segment.speakerKey && segment.start - $0.end < 4 } ?? false
+            // Consecutive lines of one speaker read as one block, also over a moment's silence.
+            let continues = previous.map { $0.speakerKey == segment.speakerKey && segment.start - $0.end < 30 } ?? false
             if continues, query.isEmpty, let start = blockStart, case .line(let first, let block?) = result[start] {
                 result[start] = .line(first, block: block + [segment.id].compactMap { $0 })
                 result.append(.line(segment, block: nil))
@@ -51,7 +52,11 @@ struct TranscriptSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Spacer(minLength: 8)
+                // A narrow page has room for the field alone.
+                if !searching || !compact {
+                    Text("Transkript").font(.pageHeading).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                }
                 if searching {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
@@ -67,9 +72,11 @@ struct TranscriptSection: View {
                         }
                         IconButton(systemName: "xmark", label: String(localized: "Suche schließen"), size: 18) { closeSearch() }
                     }
-                    .padding(.leading, 8)
-                    .frame(width: 230, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.control))
+                    .padding(.leading, 12)
+                    .padding(.trailing, 6)
+                    .frame(maxWidth: compact ? .infinity : 240)
+                    .frame(height: Platform.isMobile ? 36 : 30)
+                    .background(Capsule().fill(Theme.control))
                 } else if !detail.segments.isEmpty {
                     IconButton(systemName: "magnifyingglass", label: String(localized: "Im Transkript suchen (⌘F)")) {
                         searching = true
@@ -83,7 +90,7 @@ struct TranscriptSection: View {
                         .debugFrame("transcript.copy")
                 }
             }
-            .frame(height: 26)
+            .frame(height: Platform.isMobile ? 36 : 30)
 
             if detail.segments.isEmpty {
                 Text(emptyText)
@@ -97,8 +104,14 @@ struct TranscriptSection: View {
                             TranscriptLine(detail: detail, segment: segment, block: block, highlight: filter)
                                 .id(segment.id ?? 0)
                         case .marker(let marker):
-                            MarkerRow(time: marker.time, text: marker.text)
-                                .padding(.vertical, 10)
+                            Label {
+                                Text(marker.text.isEmpty ? String(localized: "Markierung") : marker.text)
+                            } icon: {
+                                Image(systemName: "bookmark.fill").font(.system(size: 10))
+                            }
+                            .font(.smallMedium)
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.top, 26)
                         }
                     }
                 }
@@ -121,16 +134,18 @@ struct TranscriptSection: View {
     }
 }
 
-/// One line of the transcript. The first line of a block says who spoke and when: a click on the name names the
-/// voice, or gives just this passage to someone else; a click on the time plays from there.
+/// One line of the transcript. The first line of a block says who spoke, small and in the colour that person has
+/// everywhere, so the words are what is read: a click on the name names the passage or the whole voice; a click on the
+/// time plays from there. Nothing appears under the pointer: what comes and goes while reading flickers.
 struct TranscriptLine: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.compactLayout) private var compact
     let detail: MeetingDetail
     let segment: Segment
     /// The lines of the block this line starts, or nil for a line that continues one.
     let block: [Int64]?
     var highlight: String = ""
-    @State private var hovering = false
+    @State private var asksWho = false
 
     private var showsHeader: Bool { block != nil }
     private var isFocused: Bool { model.focusedSegmentId != nil && model.focusedSegmentId == segment.id }
@@ -140,107 +155,102 @@ struct TranscriptLine: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             if showsHeader {
                 HStack(spacing: 8) {
-                    if detail.speakersSettled { speakerMenu }
+                    if detail.speakersSettled { speakerName }
                     timestamp
-                    if hovering { playButton }
                 }
+                // On the iPhone, text that can be selected reaches over its neighbours and would take the taps on the name.
+                .zIndex(1)
             }
             Text(attributedText)
                 .font(.reading)
-                .lineSpacing(4)
+                .lineSpacing(5)
                 .foregroundStyle(Theme.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .overlay(alignment: .topTrailing) {
-                    if hovering, !showsHeader { playButton.offset(x: 28) }
-                }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, showsHeader ? 18 : 4)
+        .padding(.top, showsHeader ? 26 : 6)
         .padding(.horizontal, 8)
         .padding(.bottom, 2)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isFocused ? Theme.selectionFill : (isPlaying ? Theme.groupHeader : .clear))
-                .padding(.top, showsHeader ? 12 : 0)
+                .padding(.top, showsHeader ? 20 : 2)
         )
         .padding(.horizontal, -8)
-        .onHover { hovering = $0 }
         .animation(Theme.quick, value: isPlaying)
     }
 
     private var speaker: MeetingSpeaker? { detail.speaker(for: segment.speakerKey) }
 
-    /// The name, which opens what can be said about the voice and about this passage.
-    private var speakerMenu: some View {
-        Menu {
-            if let speaker {
-                SpeakerMenuItems(detail: detail, speaker: speaker)
-            }
-            if let block, !block.isEmpty {
-                Divider()
-                Menu(String(localized: "Nur diese Passage", comment: "menu: give only these lines of the transcript to someone else")) {
-                    PersonChoices(attendees: detail.meeting.attendees, excluding: speaker?.personId) { personId in
-                        model.assignLines(block, in: detail.meeting.id, to: personId)
-                    } newPerson: {
-                        NamePrompt.ask(title: String(localized: "Wer ist das?"), message: String(localized: "Diese Zeilen werden der Person zugeordnet und ihre Stimme gemerkt.")) { name in
-                            model.assignLines(block, in: detail.meeting.id, toNewPersonNamed: name)
-                        }
-                    }
-                }
-            }
-            if AudioArchiver.hasAudio(meetingId: detail.meeting.id) {
-                Button("Ab hier abspielen", systemImage: "play", action: play)
-            }
-        } label: {
-            HStack(spacing: 3) {
+    /// The speaker's circle and name, which open who said this passage. Where the page has a margin the circle hangs in
+    /// it, so the names stand in one line with the words.
+    private var speakerName: some View {
+        Button { asksWho = true } label: {
+            HStack(spacing: 7) {
+                if !hangs { circle(size: Platform.isMobile ? 22 : 20) }
                 Text(detail.settledName(for: segment.speakerKey))
-                    .font(.uiSemibold)
-                    .foregroundStyle(speaker?.needsReview == true ? Theme.textSecondary : Theme.text)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Theme.textTertiary)
-                    .opacity(hovering || speaker?.needsReview == true ? 1 : 0)
+                    .font(Platform.isMobile ? .footnote.weight(.semibold) : .system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(nameColor)
             }
-            .contentShape(Rectangle())
+            .overlay(alignment: .leading) {
+                if hangs { circle(size: 24).offset(x: -35) }
+            }
+            .contentShape(Rectangle().inset(by: -4))
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
+        .buttonStyle(PlainPressStyle())
         .fixedSize()
         .help(speaker?.needsReview == true ? "Klicken, um die Stimme zuzuordnen" : "Klicken, um den Sprecher zu ändern")
+        .accessibilityIdentifier("line.speaker")
+        .debugFrame("line.\(segment.id ?? 0).speaker")
+        .popover(isPresented: $asksWho, arrowEdge: .bottom) {
+            PassagePanel(detail: detail, speakerKey: segment.speakerKey, lines: passage)
+        }
     }
+
+    private var hangs: Bool { !compact && !Platform.isMobile }
+
+    private func circle(size: CGFloat) -> some View {
+        Avatar(kind: kind, size: size, isSoft: true)
+    }
+
+    private var person: Person? { speaker?.personId.flatMap { detail.people[$0] } }
+
+    private var kind: Avatar.Kind {
+        let name = detail.settledName(for: segment.speakerKey)
+        if speaker?.isMe == true || person?.isMe == true { return .me(name: person?.name ?? model.me?.name ?? name) }
+        return person.map { .person(name: $0.name) } ?? .unknown(label: name)
+    }
+
+    private var nameColor: Color {
+        if case .person(let name) = kind { return Theme.tint(for: name).ink }
+        return Theme.textSecondary
+    }
+
+    private var passage: [Segment] {
+        guard let block else { return [segment] }
+        let ids = Set(block)
+        return detail.segments.filter { $0.id.map(ids.contains) ?? false }
+    }
+
+    private var hasAudio: Bool { AudioArchiver.hasAudio(meetingId: detail.meeting.id) }
 
     private var timestamp: some View {
         Button {
             play()
         } label: {
             Text(TimeFormat.clock(segment.start))
-                .font(.small)
+                .font(.tiny)
                 .monospacedDigit()
-                .foregroundStyle(hovering ? Theme.accent : Theme.textTertiary)
+                .foregroundStyle(Theme.textTertiary)
+                .contentShape(Rectangle().inset(by: -4))
         }
         .buttonStyle(PlainPressStyle())
         .help("Ab hier abspielen")
-        .disabled(!AudioArchiver.hasAudio(meetingId: detail.meeting.id))
-    }
-
-    private var playButton: some View {
-        Button {
-            play()
-        } label: {
-            Image(systemName: "play.fill")
-                .font(.system(size: 8))
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(Theme.control))
-        }
-        .buttonStyle(PlainPressStyle())
-        .help("Ab hier abspielen")
-        .opacity(AudioArchiver.hasAudio(meetingId: detail.meeting.id) ? 1 : 0)
+        .disabled(!hasAudio)
     }
 
     private func play() {

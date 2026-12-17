@@ -170,7 +170,7 @@ public final class CalendarService {
             .sorted { $0.start < $1.start }
     }
 
-    /// Every meeting between `start` and `end`, also those already over, soonest first: the day plan in the sidebar.
+    /// Every meeting between `start` and `end`, also those already over, soonest first: the day plan of the start page.
     public func meetings(from start: Date, to end: Date, filter: MeetingFilter = MeetingFilter()) -> [UpcomingMeeting] {
         guard Self.hasAccess else { return [] }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)

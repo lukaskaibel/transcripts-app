@@ -64,7 +64,8 @@ struct VoiceProfileSection: View {
         guard group.isTrusted else { return Theme.warning }
         let trusted = profile.groups.filter(\.isTrusted)
         let index = trusted.firstIndex { $0.id == groupId } ?? 0
-        if index == 0 { return person.isMe ? Theme.accent : Theme.color(for: person.name) }
+        // The colour of their dots on the map of all voices.
+        if index == 0 { return person.isMe ? Theme.textSecondary : Theme.tint(for: person.name).ink }
         return Theme.color(for: "\(person.name) \(index)")
     }
 }
@@ -121,12 +122,10 @@ struct VoiceMap: View {
                 if dot.hollow {
                     context.stroke(path, with: .color(dot.color.opacity(dot.faint ? 0.45 : 0.9)), lineWidth: 1.2)
                 } else {
-                    context.fill(path, with: .color(dot.color.opacity(0.78)))
+                    context.fill(path, with: .color(dot.color.opacity(0.45)))
                 }
             }
         }
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.groupHeader))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.rowSeparator, lineWidth: 1))
         .accessibilityLabel(String(localized: "Karte der Stimmproben") + ": " + String(localized: "\(profile.samples.count) Zeilen", comment: "plural: lines of a voice")
             + ", " + String(localized: "\(profile.groups.filter(\.isTrusted).count) Stimmen", comment: "plural: voices of a person"))
     }
