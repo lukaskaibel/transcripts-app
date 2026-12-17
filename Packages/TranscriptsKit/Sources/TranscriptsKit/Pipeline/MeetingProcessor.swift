@@ -1,4 +1,5 @@
 import AVFoundation
+import FluidAudio
 import Foundation
 import NaturalLanguage
 
@@ -33,8 +34,9 @@ public final class MeetingProcessor: @unchecked Sendable {
     }
 
     /// A meeting that is recorded again while it is processed (see `AppModel.resumeRecording`) stays as the recording
-    /// leaves it: the pass writes nothing more to it and ends with `CancellationError`.
-    public func process(meetingId: String, options: Options, progress: Progress? = nil) async throws {
+    /// leaves it: the pass writes nothing more to it and ends with `CancellationError`. `prepared` is what is known of
+    /// the recording already; the result is the same without, it only takes longer.
+    public func process(meetingId: String, options: Options, prepared: PreparedRecording? = nil, progress: Progress? = nil) async throws {
         let report: Progress = { [database] step, fraction in
             try? database.update(meetingId: meetingId) { meeting in
                 guard meeting.status == .processing else { return }
@@ -49,7 +51,7 @@ public final class MeetingProcessor: @unchecked Sendable {
             meeting.errorMessage = nil
         }
         do {
-            try await run(meetingId: meetingId, options: options, report: report)
+            try await run(meetingId: meetingId, options: options, prepared: prepared, report: report)
         } catch {
             try? database.update(meetingId: meetingId) { meeting in
                 guard meeting.status == .processing, !(error is CancellationError) else { return }
@@ -61,7 +63,7 @@ public final class MeetingProcessor: @unchecked Sendable {
         }
     }
 
-    private func run(meetingId: String, options: Options, report: @escaping Progress) async throws {
+    private func run(meetingId: String, options: Options, prepared: PreparedRecording?, report: @escaping Progress) async throws {
         report(String(localized: "Modelle werden geladen"), 0.01)
         try await engine.prepare(model: options.model) { state in
             if case .preparing(let step, let fraction) = state {
@@ -87,86 +89,46 @@ public final class MeetingProcessor: @unchecked Sendable {
             $0.meetingId != meetingId && (options.learnVoices || $0.source != .automatic)
         })
 
-        var lines: [DraftLine] = []
-        var audioByChannel: [Channel: [Float]] = [:]
-        // Where each channel has speech, to fit the lines to it (see `LineSpeech`).
-        var speechByChannel: [Channel: [ClosedRange<Double>]] = [:]
+        // What the models already made of the tracks, as far as it is the same audio.
+        prepared?.use(options.model)
+        let preparedTracks = prepared?.tracks ?? [:]
+        let context = Context(library: library, people: people, me: me.id, thresholds: options.thresholds)
+        var tracks: [Channel: Track] = [:]
+        var echoLevels: EchoLevels?
+        // The microphone without the echo is written while the models work.
+        var withoutEcho: [Float]?
 
         if !imported.isEmpty {
-            audioByChannel[.microphone] = imported
-            speechByChannel[.microphone] = try await speech(imported)
-            lines = try await room(imported, channel: .microphone, meStart: 0.1, library: library, people: people, thresholds: options.thresholds, report: report)
+            tracks[.microphone] = try await track(imported, known: nil)
         } else {
             report(String(localized: "Sprache wird gesucht"), 0.08)
-            speechByChannel[.system] = try await speech(system)
-            let systemSpeech = LineSpeech.seconds(speechByChannel[.system] ?? [])
-            // Loudness of the microphone before and after the echo came out, and of the call, to tell the
-            // user's words from what is left of the echo (see `MicrophoneWords`).
-            var echoLevels: (raw: [Float], cleaned: [Float], call: [Float])?
-            if systemSpeech >= 3, !microphone.isEmpty {
+            let call = try await track(system, known: preparedTracks[.system])
+            if call.speechSeconds >= Self.minimumCallSpeech, !microphone.isEmpty {
                 // Played through speakers, the call comes back into the microphone: a second, later copy of
                 // every voice in the recording and in the user's own lines.
                 report(String(localized: "Echo wird entfernt"), 0.09)
                 if let cleaned = EchoSuppressor.clean(microphone: microphone, reference: system) {
-                    echoLevels = (MicrophoneWords.levels(microphone), MicrophoneWords.levels(cleaned), MicrophoneWords.levels(system))
+                    echoLevels = EchoLevels(raw: MicrophoneWords.levels(microphone), cleaned: MicrophoneWords.levels(cleaned), call: MicrophoneWords.levels(system))
                     microphone = cleaned
+                    withoutEcho = cleaned
                     try Task.checkCancellation()
-                    try? Self.saveCleanedMicrophone(cleaned, meetingId: meetingId)
-                } else {
-                    try? FileManager.default.removeItem(at: AppPaths.cleanedMicrophoneFile(for: meetingId))
                 }
-            } else {
-                // Nothing to take out: no version without the echo, and none left over from a shorter recording of
-                // this meeting (recorded further since).
-                try? FileManager.default.removeItem(at: AppPaths.cleanedMicrophoneFile(for: meetingId))
             }
-            speechByChannel[.microphone] = try await speech(microphone)
-            let microphoneSpeech = LineSpeech.seconds(speechByChannel[.microphone] ?? [])
-            audioByChannel[.microphone] = microphone
-            audioByChannel[.system] = system
-            if systemSpeech >= 3 {
-                report(String(localized: "Gesprächspartner werden transkribiert"), 0.12)
-                let systemText = try await engine.transcribe(system)
-                try Task.checkCancellation()
-                report(String(localized: "Stimmen werden getrennt"), 0.4)
-                let diarization = try await engine.diarize(system) { fraction in report(String(localized: "Stimmen werden getrennt"), 0.4 + fraction * 0.25) }
-                let turns = try await refined(diarization.turns, words: systemText.words, audio: system, library: library, people: people, thresholds: options.thresholds, excluding: [me.id])
-                let speakers = TranscriptAssembly.speakers(for: systemText.words, turns: turns)
-                let breaks = TranscriptAssembly.pauseBreaks(words: systemText.words, turns: turns)
-                let systemLines = TranscriptAssembly.renumbered(TranscriptAssembly.lines(words: systemText.words, speakers: speakers, channel: .system, breaks: breaks)).lines
-                var microphoneLines: [DraftLine] = []
-                try Task.checkCancellation()
-                if microphoneSpeech >= 0.5 {
-                    report(String(localized: "Deine Spur wird transkribiert"), 0.67)
-                    let microphoneText = try await engine.transcribe(microphone)
-                    var words = microphoneText.words
-                    if let echoLevels {
-                        // Leaving out the echo's words also splits the user's lines where the call talked.
-                        words = MicrophoneWords.own(words, cleaned: echoLevels.cleaned, raw: echoLevels.raw, call: echoLevels.call)
-                    }
-                    let all = TranscriptAssembly.lines(
-                        words: words,
-                        speakers: words.map { _ in MeetingSpeaker.meKey },
-                        channel: .microphone
-                    )
-                    microphoneLines = TranscriptAssembly.removeEchoes(microphone: all, system: systemLines)
-                }
-                lines = TranscriptAssembly.merged(systemLines, microphoneLines)
-            } else if microphoneSpeech >= 0.5 {
-                // No call audio: a meeting in the room, everyone on the microphone.
-                lines = try await room(microphone, channel: .microphone, meStart: 0.12, library: library, people: people, thresholds: options.thresholds, report: report)
-            }
+            tracks[.system] = call
+            tracks[.microphone] = try await track(microphone, known: preparedTracks[.microphone])
         }
-
+        if withoutEcho == nil {
+            // Nothing to take out: no version without the echo, and none left over from a shorter recording of this
+            // meeting (recorded further since).
+            try? FileManager.default.removeItem(at: AppPaths.cleanedMicrophoneFile(for: meetingId))
+        }
+        let toSave = withoutEcho
+        async let echoSaved: Void? = toSave.flatMap { try? Self.saveCleanedMicrophone($0, meetingId: meetingId) }
+        let draft = try await transcript(of: tracks, echo: echoLevels, isImport: !imported.isEmpty, context: context, report: report)
+        _ = await echoSaved
         try Task.checkCancellation()
-        report(String(localized: "Stimmen werden erkannt"), 0.8)
-        // A voice embedding for every line with enough speech to have one: the app learns voices line by line, and
-        // a line that sounds like someone else than the rest of its speaker stands out.
-        let fitted = try await Self.fitted(lines, audio: audioByChannel, speech: speechByChannel) { fraction in
-            report(String(localized: "Stimmen werden erkannt"), 0.8 + 0.1 * fraction)
-        } voice: { [engine] in try await engine.voiceEmbedding($0) }
-        lines = fitted.lines
-        let lineEmbeddings = fitted.embeddings
+        var lines = draft.lines
+        let lineEmbeddings = draft.embeddings
         let isRoom = lines.allSatisfy { $0.channel == .microphone }
 
         // Confirmed names from before (live, or an earlier pass over this meeting) stay with the same speech.
@@ -284,16 +246,16 @@ public final class MeetingProcessor: @unchecked Sendable {
 
     /// `lines` fitted to the speech of their channel (see `LineSpeech`): each ends where its speech ends, not where the
     /// speech model stretched its last word to, and those with the most speech get a voice embedding (by index) of that
-    /// speech only. `voice` makes the embedding of a stretch of audio.
+    /// speech only. `voice` makes the embedding of stretches of a channel's audio.
     static func fitted(
-        _ lines: [DraftLine], audio: [Channel: [Float]], speech: [Channel: [ClosedRange<Double>]],
-        progress: ((Double) -> Void)? = nil, voice: (ArraySlice<Float>) async throws -> [Float]?
+        _ lines: [DraftLine], audio: [Channel: any AudioSampleSource], speech: [Channel: [ClosedRange<Double>]],
+        progress: ((Double) -> Void)? = nil, voice: (Channel, [Range<Int>]) async throws -> [Float]?
     ) async throws -> (lines: [DraftLine], embeddings: [Int: [Float]]) {
         var lines = lines
         var parts: [[ClosedRange<Double>]] = []
         for index in lines.indices {
             let channel = lines[index].channel
-            let fitted = LineSpeech.fitted(lines[index], to: speech[channel] ?? [], samples: audio[channel])
+            let fitted = LineSpeech.fitted(lines[index], to: speech[channel] ?? [], audio: audio[channel])
             lines[index] = fitted.line
             parts.append(fitted.parts)
         }
@@ -303,8 +265,9 @@ public final class MeetingProcessor: @unchecked Sendable {
             .prefix(maximumEmbeddedLines)
         var embeddings: [Int: [Float]] = [:]
         for (count, index) in measured.enumerated() {
-            guard let samples = audio[lines[index].channel] else { continue }
-            embeddings[index] = try await voice(LineSpeech.audio(samples, parts: parts[index])[...])
+            let channel = lines[index].channel
+            guard let samples = audio[channel]?.sampleCount else { continue }
+            embeddings[index] = try await voice(channel, LineSpeech.ranges(of: parts[index], count: samples))
             if count % 20 == 0 {
                 try Task.checkCancellation()
                 progress?(Double(count) / Double(measured.count))
@@ -319,64 +282,171 @@ public final class MeetingProcessor: @unchecked Sendable {
     public func fitLines(meetingId: String, model: TranscriptionModel) async throws {
         guard let detail = try database.detail(of: meetingId) else { return }
         try await engine.prepare(model: model)
-        var audio: [Channel: [Float]] = [:]
+        var samples: [Channel: [Float]] = [:]
         if let imported = AppPaths.existingImport(for: meetingId) {
-            audio[.microphone] = try SpeechAudio.load(imported)
+            samples[.microphone] = try SpeechAudio.load(imported)
         } else {
             for channel in Channel.allCases {
-                if let url = AppPaths.playbackAudio(for: meetingId, channel: channel) { audio[channel] = try SpeechAudio.load(url) }
+                if let url = AppPaths.playbackAudio(for: meetingId, channel: channel) { samples[channel] = try SpeechAudio.load(url) }
             }
         }
         var speech: [Channel: [ClosedRange<Double>]] = [:]
-        for (channel, samples) in audio { speech[channel] = try await self.speech(samples) }
+        for (channel, samples) in samples { speech[channel] = try await self.speech(samples) }
+        let audio = samples.mapValues { ArrayAudioSampleSource(samples: $0) }
         // Lines on a channel whose audio is gone stay as they are. Saved lines have no word times; where they end is
         // judged by how loud their speech is (see `LineSpeech.quieterThanLine`).
         let lines = detail.segments.filter { $0.id != nil && audio[$0.channel] != nil }
         guard !lines.isEmpty else { return }
         let drafts = lines.map { DraftLine(speakerKey: $0.speakerKey, channel: $0.channel, start: $0.start, end: $0.end, words: []) }
-        let fitted = try await Self.fitted(drafts, audio: audio, speech: speech) { [engine] in try await engine.voiceEmbedding($0) }
+        let fitted = try await Self.fitted(drafts, audio: audio, speech: speech) { [engine] channel, ranges in
+            try await engine.voiceEmbedding(ranges.flatMap { samples[channel]![$0] }[...])
+        }
         try database.saveFittedLines(lines.indices.map { index in
             AppDatabase.FittedLine(line: lines[index], end: fitted.lines[index].end, embedding: fitted.embeddings[index])
         }, meetingId: meetingId)
     }
 
+    // MARK: From audio to lines
+
+    /// Less speech than this in the call, and everyone is in the room.
+    static let minimumCallSpeech = 3.0
+    /// Less speech than this on the microphone isn't worth transcribing.
+    static let minimumSpeech = 0.5
+
+    /// One track of a meeting: its audio, where it has speech, and what the models already made of it.
+    struct Track {
+        var audio: any AudioSampleSource
+        var speech: [ClosedRange<Double>]
+        var known: KnownTrack
+
+        var speechSeconds: Double { LineSpeech.seconds(speech) }
+    }
+
+    /// Loudness of the microphone before and after the echo came out, and of the call, to tell the user's words from
+    /// what is left of the echo (see `MicrophoneWords`).
+    struct EchoLevels {
+        var raw: [Float] = []
+        var cleaned: [Float] = []
+        var call: [Float] = []
+    }
+
+    /// Whom the app knows, for telling voices apart.
+    struct Context {
+        var library: VoiceLibrary
+        var people: [Person]
+        var me: String?
+        var thresholds: VoiceThresholds
+    }
+
+    /// The context of a meeting that is still being recorded.
+    func context(for meetingId: String, thresholds: VoiceThresholds) throws -> Context {
+        let people = try database.people()
+        return Context(library: VoiceLibrary(samples: try database.voiceSamples().filter { $0.meetingId != meetingId }),
+                       people: people, me: people.first(where: \.isMe)?.id, thresholds: thresholds)
+    }
+
+    private func track(_ samples: [Float], known: KnownTrack?) async throws -> Track {
+        let known = known ?? KnownTrack()
+        known.keep(for: samples)
+        return Track(audio: ArrayAudioSampleSource(samples: samples), speech: try await speech(samples, known: known.speech), known: known)
+    }
+
+    /// The lines of a meeting with their voices: everything of the pass that only needs the audio. `RecordingFollower`
+    /// runs it too, over a recording so far, so that most of what the models are asked here is known by the end.
+    /// `ahead`: the meeting is still being recorded.
+    func transcript(of tracks: [Channel: Track], echo: EchoLevels?, isImport: Bool, context: Context, ahead: Bool = false, report: @escaping Progress) async throws -> (lines: [DraftLine], embeddings: [Int: [Float]]) {
+        var lines: [DraftLine] = []
+        if isImport, let microphone = tracks[.microphone] {
+            lines = try await room(microphone, meStart: 0.1, context: context, ahead: ahead, report: report)
+        } else if let system = tracks[.system], system.speechSeconds >= Self.minimumCallSpeech {
+            report(String(localized: "Gesprächspartner werden transkribiert"), 0.12)
+            let systemText = try await engine.transcribe(system.audio, with: system.known.words, ahead: ahead)
+            try Task.checkCancellation()
+            report(String(localized: "Stimmen werden getrennt"), 0.4)
+            let diarization = try await engine.diarize(system.audio, with: system.known.turns) { fraction in report(String(localized: "Stimmen werden getrennt"), 0.4 + fraction * 0.25) }
+            let turns = try await refined(diarization.turns, words: systemText.words, track: system, context: context, excluding: context.me.map { [$0] } ?? [], ahead: ahead)
+            let speakers = TranscriptAssembly.speakers(for: systemText.words, turns: turns)
+            let breaks = TranscriptAssembly.pauseBreaks(words: systemText.words, turns: turns)
+            let systemLines = TranscriptAssembly.renumbered(TranscriptAssembly.lines(words: systemText.words, speakers: speakers, channel: .system, breaks: breaks)).lines
+            var microphoneLines: [DraftLine] = []
+            try Task.checkCancellation()
+            if let microphone = tracks[.microphone], microphone.speechSeconds >= Self.minimumSpeech {
+                report(String(localized: "Deine Spur wird transkribiert"), 0.67)
+                var words = try await engine.transcribe(microphone.audio, with: microphone.known.words, ahead: ahead).words
+                if let echo {
+                    // Leaving out the echo's words also splits the user's lines where the call talked.
+                    words = MicrophoneWords.own(words, cleaned: echo.cleaned, raw: echo.raw, call: echo.call)
+                }
+                let all = TranscriptAssembly.lines(
+                    words: words,
+                    speakers: words.map { _ in MeetingSpeaker.meKey },
+                    channel: .microphone
+                )
+                microphoneLines = TranscriptAssembly.removeEchoes(microphone: all, system: systemLines)
+            }
+            lines = TranscriptAssembly.merged(systemLines, microphoneLines)
+        } else if let microphone = tracks[.microphone], microphone.speechSeconds >= Self.minimumSpeech {
+            // No call audio: a meeting in the room, everyone on the microphone.
+            lines = try await room(microphone, meStart: 0.12, context: context, ahead: ahead, report: report)
+        }
+
+        try Task.checkCancellation()
+        report(String(localized: "Stimmen werden erkannt"), 0.8)
+        // A voice embedding for every line with enough speech to have one: the app learns voices line by line, and
+        // a line that sounds like someone else than the rest of its speaker stands out.
+        return try await Self.fitted(lines, audio: tracks.mapValues(\.audio), speech: tracks.mapValues(\.speech)) { fraction in
+            report(String(localized: "Stimmen werden erkannt"), 0.8 + 0.1 * fraction)
+        } voice: { channel, ranges in try await voice(in: ranges, of: tracks[channel]!, ahead: ahead) }
+    }
+
+    /// The voice in stretches of a track.
+    private func voice(in ranges: [Range<Int>], of track: Track, ahead: Bool) async throws -> [Float]? {
+        if let known = track.known.voice(in: ranges) { return known }
+        let start = ContinuousClock.now
+        let voice = try await engine.voiceEmbedding(ranges.flatMap { try track.audio.samples(in: $0) }[...])
+        track.known.keep(voice, in: ranges)
+        // Beside a recording, there is no hurry, and the live transcript needs the models too.
+        if ahead { try await Task.sleep(for: ContinuousClock.now - start) }
+        return voice
+    }
+
     /// A recording with everyone on one channel: transcribe, separate the voices, number them.
-    private func room(_ audio: [Float], channel: Channel, meStart: Double, library: VoiceLibrary, people: [Person], thresholds: VoiceThresholds, report: @escaping Progress) async throws -> [DraftLine] {
+    private func room(_ track: Track, meStart: Double, context: Context, ahead: Bool, report: @escaping Progress) async throws -> [DraftLine] {
         report(String(localized: "Wird transkribiert"), meStart)
-        let text = try await engine.transcribe(audio)
+        let text = try await engine.transcribe(track.audio, with: track.known.words, ahead: ahead)
         report(String(localized: "Stimmen werden getrennt"), 0.45)
-        let diarization = try await engine.diarize(audio) { fraction in report(String(localized: "Stimmen werden getrennt"), 0.45 + fraction * 0.3) }
-        let turns = try await refined(diarization.turns, words: text.words, audio: audio, library: library, people: people, thresholds: thresholds, excluding: [])
+        let diarization = try await engine.diarize(track.audio, with: track.known.turns) { fraction in report(String(localized: "Stimmen werden getrennt"), 0.45 + fraction * 0.3) }
+        let turns = try await refined(diarization.turns, words: text.words, track: track, context: context, excluding: [], ahead: ahead)
         let speakers = TranscriptAssembly.speakers(for: text.words, turns: turns)
         let breaks = TranscriptAssembly.pauseBreaks(words: text.words, turns: turns)
-        return TranscriptAssembly.renumbered(TranscriptAssembly.lines(words: text.words, speakers: speakers, channel: channel, breaks: breaks)).lines
+        return TranscriptAssembly.renumbered(TranscriptAssembly.lines(words: text.words, speakers: speakers, channel: .microphone, breaks: breaks)).lines
     }
 
     /// Checks the diarizer's turns against the voice library and splits voices that turn out to be
     /// several known people (see `VoiceRefinement`).
-    private func refined(_ turns: [SpeakerTurn], words: [TimedWord], audio: [Float], library: VoiceLibrary, people: [Person], thresholds: VoiceThresholds, excluding: Set<String>) async throws -> [SpeakerTurn] {
-        guard !library.isEmpty, !turns.isEmpty else { return turns }
-        let finder = NameEvidenceFinder(knownNames: people.map(\.name))
+    private func refined(_ turns: [SpeakerTurn], words: [TimedWord], track: Track, context: Context, excluding: Set<String>, ahead: Bool) async throws -> [SpeakerTurn] {
+        guard !context.library.isEmpty, !turns.isEmpty else { return turns }
+        let finder = NameEvidenceFinder(knownNames: context.people.map(\.name))
         var units: [VoiceRefinement.Unit] = []
         for turn in turns {
             var embedding: [Float]?
             if turn.end - turn.start >= 1.0 {
-                embedding = try await engine.voiceEmbedding(Self.slice(audio, from: turn.start, to: min(turn.end, turn.start + 30)))
+                embedding = try await voice(in: [Self.range(of: track.audio.sampleCount, from: turn.start, to: min(turn.end, turn.start + 30))], of: track, ahead: ahead)
             }
             let text = TranscriptAssembly.join(words.filter { ($0.start + $0.end) / 2 >= turn.start && ($0.start + $0.end) / 2 < turn.end })
             units.append(VoiceRefinement.Unit(key: turn.speaker, duration: turn.end - turn.start, embedding: embedding, introducedNames: finder.introducedNames(in: text)))
         }
-        let names = Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0.name) })
-        let keys = VoiceRefinement.refine(units, library: library, thresholds: thresholds, excluding: excluding) { names[$0] }
+        let names = Dictionary(uniqueKeysWithValues: context.people.map { ($0.id, $0.name) })
+        let keys = VoiceRefinement.refine(units, library: context.library, thresholds: context.thresholds, excluding: excluding) { names[$0] }
         return zip(turns, keys).map { turn, key in SpeakerTurn(speaker: key, start: turn.start, end: turn.end) }
     }
 
     /// Where a track has speech.
-    private func speech(_ audio: [Float]) async throws -> [ClosedRange<Double>] {
+    private func speech(_ audio: [Float], known: SpeechProbabilities = SpeechProbabilities()) async throws -> [ClosedRange<Double>] {
         guard audio.count >= SpeechAudio.samples(0.5) else { return [] }
         // Silence from a tap without permission or an empty call is exactly zero; skip the model then.
         if SpeechAudio.rms(audio) < 1e-5 { return [] }
-        return try await engine.speechRegions(in: audio)
+        return try await engine.speechRegions(in: audio, with: known)
     }
 
     /// What the user settled about a meeting before it was processed (again): confirmed names and lines
@@ -487,15 +557,27 @@ public final class MeetingProcessor: @unchecked Sendable {
 
     /// Keeps the microphone track without the call's echo, for playback.
     static func saveCleanedMicrophone(_ samples: [Float], meetingId: String) throws {
-        let writer = try AudioFileWriter(url: AppPaths.cleanedMicrophoneFile(for: meetingId), encoding: .aac)
-        defer { writer.close() }
+        // In place only once it is whole, and not at all when the pass is stopped meanwhile (the meeting is recorded
+        // further then).
+        let file = AppPaths.cleanedMicrophoneFile(for: meetingId)
+        let unfinished = file.deletingLastPathComponent().appendingPathComponent("unfinished-" + file.lastPathComponent)
+        let writer = try AudioFileWriter(url: unfinished, encoding: .aac)
+        defer {
+            writer.close()
+            try? FileManager.default.removeItem(at: unfinished)
+        }
         var offset = 0
         let chunk = SpeechAudio.samples(30)
         while offset < samples.count {
+            try Task.checkCancellation()
             let end = min(offset + chunk, samples.count)
             try writer.write(Array(samples[offset..<end]))
             offset = end
         }
+        writer.close()
+        try Task.checkCancellation()
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: unfinished, to: file)
     }
 
     /// The voice closest to the user's own, if it is close enough and doesn't sound even more like
@@ -509,10 +591,11 @@ public final class MeetingProcessor: @unchecked Sendable {
         .key
     }
 
-    static func slice(_ audio: [Float], from start: Double, to end: Double) -> ArraySlice<Float> {
-        let lower = max(0, min(audio.count, SpeechAudio.samples(start)))
-        let upper = max(lower, min(audio.count, SpeechAudio.samples(end)))
-        return audio[lower..<upper]
+    /// The samples from `start` to `end` seconds in a track of `count` samples.
+    static func range(of count: Int, from start: Double, to end: Double) -> Range<Int> {
+        let lower = max(0, min(count, SpeechAudio.samples(start)))
+        let upper = max(lower, min(count, SpeechAudio.samples(end)))
+        return lower..<upper
     }
 
     static func orderedKeys(_ lines: [DraftLine]) -> [String] {

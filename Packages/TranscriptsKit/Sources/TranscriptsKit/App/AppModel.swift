@@ -126,6 +126,8 @@ public final class AppModel {
     @ObservationIgnored private var observations: [AnyDatabaseCancellable] = []
     @ObservationIgnored private var detailObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var processingQueue: [String] = []
+    /// What was done ahead for recordings that wait for their pass. Only in memory: after a quit, the pass does it all.
+    @ObservationIgnored var followers: [String: RecordingFollower] = [:]
     @ObservationIgnored private var processingTask: Task<Void, Never>?
     /// The pass over the meeting in `processingMeetingId`.
     @ObservationIgnored private var currentPass: Task<Void, Never>?
@@ -581,12 +583,14 @@ public final class AppModel {
     /// recording counts. A pass under way leaves the meeting as it is (see `MeetingProcessor`).
     func cancelProcessing(_ meetingId: String) {
         processingQueue.removeAll { $0 == meetingId }
+        followers[meetingId] = nil
         if processingMeetingId == meetingId { currentPass?.cancel() }
     }
 
     private func process(_ meetingId: String) async {
         processingMeetingId = meetingId
         defer { processingMeetingId = nil }
+        let follower = followers.removeValue(forKey: meetingId)
         guard !Task.isCancelled else { return }
         #if os(iOS)
         // On iPhone and iPad the processing may go on with the screen locked, its progress shown by the system.
@@ -602,7 +606,7 @@ public final class AppModel {
         )
         let processor = MeetingProcessor(database: database, engine: engine)
         do {
-            try await processor.process(meetingId: meetingId, options: options)
+            try await processor.process(meetingId: meetingId, options: options, prepared: await follower?.finish())
         } catch {
             // Recorded further meanwhile.
             if Task.isCancelled || error is CancellationError { return }
@@ -641,6 +645,7 @@ public final class AppModel {
 
     /// Meetings the app was in the middle of when it quit: finish them now.
     private func recoverInterruptedMeetings() {
+        Task.detached(priority: .utility) { RecordingFollower.removeLeftovers() }
         guard let interrupted = try? database.interruptedMeetings() else { return }
         MeetingJoin.recover(interrupted: Set(interrupted.map(\.id)))
         for meeting in interrupted {

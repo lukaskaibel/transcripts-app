@@ -166,6 +166,8 @@ public final class RecordingSession {
     private let attendees: [Attendee]
     private let thresholds: VoiceThresholds
     private var timer: Task<Void, Never>?
+    /// Works ahead of the pass over the finished recording, which `AppModel` hands it to.
+    @ObservationIgnored public private(set) var follower: RecordingFollower?
     private var silentSystemSeconds = 0
     /// Whether the call side delivered any sound in this recording: then macOS lets the app listen.
     public private(set) var systemAudioHeard = false
@@ -326,6 +328,7 @@ public final class RecordingSession {
         }
         state = .recording
         startTimer()
+        follower = RecordingFollower(meetingId: meetingId, channels: channels, database: database, engine: engine, thresholds: thresholds)
     }
 
     public func pause() {
@@ -356,6 +359,7 @@ public final class RecordingSession {
         guard state == .recording || state == .paused else { return }
         state = .stopping
         timer?.cancel()
+        follower?.stop()
         stopCaptures()
         for task in channelTasks { await task.value }
         for transcriber in transcribers.values { await transcriber.finish() }

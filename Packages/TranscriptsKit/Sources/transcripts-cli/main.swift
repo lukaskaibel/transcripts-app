@@ -7,7 +7,8 @@ import TranscriptsKit
 //   transcripts-cli transcribe <file>
 //   transcripts-cli diarize <file>
 //   transcripts-cli live <file> [--channel system|microphone]
-//   transcripts-cli record --mic <file> --system <file> [--speed 4] [--root <dir> --meeting <id>]
+//   transcripts-cli record --mic <file> --system <file> [--speed 4] [--root <dir> --meeting <id>] [--no-ahead]
+//   transcripts-cli ahead --mic <file> [--system <file>] [--cuts 600,300]
 //                          (a whole recording, played from files; with --meeting, more of a meeting recorded before)
 //   transcripts-cli process [--mic <file>] [--system <file>] [--import <file>] [--root <dir>] [--attendees "A, B"] [--title T]
 //   transcripts-cli process --root <dir> --meeting <id>   (a meeting of a copy of the app's folder, processed again)
@@ -61,13 +62,14 @@ final class LiveLog: @unchecked Sendable {
 final class StepPrinter: @unchecked Sendable {
     private let lock = NSLock()
     private var last = ""
+    private let start = Date()
 
     func show(_ step: String, _ fraction: Double) {
         lock.lock()
         defer { lock.unlock() }
         guard step != last else { return }
         last = step
-        print(String(format: "  … %@ (%d %%)", step, Int(fraction * 100)))
+        print(String(format: "  … %@ (%d %%, after %.1f s)", step, Int(fraction * 100), Date().timeIntervalSince(start)))
     }
 }
 
@@ -273,7 +275,7 @@ case "process":
     }
 
 case "record":
-    // record --mic <file> --system <file> [--speed 4] [--root <dir>]: a full recording from files.
+    // record --mic <file> --system <file> [--speed 4] [--root <dir>] [--no-ahead]: a full recording from files.
     let root = URL(fileURLWithPath: args["root"] ?? NSTemporaryDirectory() + "transcripts-record-\(UUID().uuidString.prefix(8))")
     AppPaths.overrideRoot = root
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -297,15 +299,33 @@ case "record":
     let meeting = previous?.meeting ?? Meeting(title: "Aufnahme aus Dateien", status: .recording)
     if previous == nil { try database.save(meeting) }
     let session = RecordingSession(meeting: meeting, database: database, configuration: .init(), sources: files, continuing: previous)
-    let started = Date()
     try await session.start()
+    let started = Date()
+    // --no-ahead: the pass afterwards does it all.
+    if args["no-ahead"] != nil { session.follower?.stop() }
     print("Recording \(String(format: "%.1f", length)) s at \(speed)× …\(previous == nil ? "" : String(format: " after %.1f s recorded before", session.offset))")
+    // How long after they were said the live lines appear, in seconds of the recording.
+    let delays = Task { @MainActor in
+        var seen = Set(session.lines.map(\.id))
+        var delays: [Double] = []
+        while !Task.isCancelled {
+            let now = Date().timeIntervalSince(started) * speed
+            for line in session.lines where seen.insert(line.id).inserted { delays.append(now - (line.end - session.offset)) }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return delays.sorted()
+    }
     var done = 0
     for await _ in finished {
         done += 1
         if done == files.count { break }
     }
     try await Task.sleep(for: .seconds(1))
+    delays.cancel()
+    let sorted = await delays.value
+    if !sorted.isEmpty {
+        print(String(format: "Live lines appeared %.2f s after they were said (median), %.2f s (9 of 10), %.2f s (latest)", sorted[sorted.count / 2], sorted[sorted.count * 9 / 10], sorted.last!))
+    }
     await session.stop()
     let lines = session.lines
     let voices = session.voices
@@ -318,7 +338,14 @@ case "record":
         print("  live voice \(voice.key): \(voice.name ?? voice.label)\(voice.suggestedName.map { " (vielleicht \($0))" } ?? ""), \(Int(voice.speech)) s")
     }
     let processor = MeetingProcessor(database: database, engine: engine)
-    try await processor.process(meetingId: meeting.id, options: .init(model: model, defaultMyName: "Lukas"))
+    let stopped = Date()
+    let prepared = args["no-ahead"] == nil ? await session.follower?.finish() : nil
+    print("Waited \(seconds(since: stopped)) for the work ahead")
+    let steps = StepPrinter()
+    try await processor.process(meetingId: meeting.id, options: .init(model: model, defaultMyName: "Lukas"), prepared: prepared) { step, fraction in
+        steps.show(step, fraction)
+    }
+    print("Pass done \(seconds(since: stopped)) after the recording")
     guard let detail = try database.detail(of: meeting.id) else { fail("no detail") }
     print("Final: \(detail.segments.count) lines, \(detail.speakers.count) voices, duration \(String(format: "%.1f", detail.meeting.duration)) s, status \(detail.meeting.status.rawValue)")
     for segment in detail.segments {
@@ -337,6 +364,56 @@ case "record":
     guard let again = try database.detail(of: meeting.id) else { fail("no detail") }
     let same = again.segments.map(\.text) == detail.segments.map(\.text)
     print("Processed again from the compressed files: \(again.segments.count) lines, \(again.speakers.count) voices, same text: \(same)")
+
+case "ahead":
+    // ahead --mic <file> [--system <file>] [--cuts 600,300]: whether the pass gives the same with what was worked out
+    // ahead as without, for the whole recording and cut back to each of these lengths (the longest first).
+    let root = URL(fileURLWithPath: args["root"] ?? NSTemporaryDirectory() + "transcripts-ahead-\(UUID().uuidString.prefix(8))")
+    AppPaths.overrideRoot = root
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let database = try AppDatabase.openShared(at: root)
+    let meeting = Meeting(title: "Test", status: .processing)
+    try database.save(meeting)
+    var channels: [Channel] = []
+    for channel in Channel.allCases {
+        guard let file = args[channel == .microphone ? "mic" : "system"] else { continue }
+        let writer = try AudioFileWriter(url: AppPaths.rawFile(for: meeting.id, channel: channel))
+        try writer.write(try SpeechAudio.load(URL(fileURLWithPath: file)))
+        writer.close()
+        channels.append(channel)
+    }
+    await prepare()
+    let start = Date()
+    let follower = RecordingFollower(meetingId: meeting.id, channels: channels, database: database, engine: engine, thresholds: .standard, pause: 0)
+    while !follower.hasCaughtUp { try await Task.sleep(for: .milliseconds(100)) }
+    let prepared = await follower.finish()
+    print("Worked ahead in \(seconds(since: start))")
+    let processor = MeetingProcessor(database: database, engine: engine)
+    func pass(_ prepared: PreparedRecording?) async throws -> (result: String, took: String) {
+        // From scratch: nothing carried over from the pass before.
+        try database.replaceTranscript(meetingId: meeting.id, segments: [], speakers: [])
+        let start = Date()
+        try await processor.process(meetingId: meeting.id, options: .init(model: model, defaultMyName: "Lukas"), prepared: prepared)
+        guard let detail = try database.detail(of: meeting.id) else { fail("no detail") }
+        let lines = detail.segments.map { "\($0.speakerKey) \($0.channel) \($0.start) \($0.end) \($0.text) \($0.embedding?.hashValue ?? 0)" }
+        let voices = detail.speakers.map { "\($0.key) \($0.assignment) \($0.talkTime) \($0.embedding?.hashValue ?? 0)" }
+        return ((lines + voices).joined(separator: "\n"), seconds(since: start))
+    }
+    var different = 0
+    for cut in [nil] + (args["cuts"] ?? "").split(separator: ",").map({ Double($0) }) {
+        if let cut {
+            for channel in channels { try AudioFileWriter.cut(AppPaths.rawFile(for: meeting.id, channel: channel), to: cut) }
+        }
+        let ahead = try await pass(prepared)
+        let whole = try await pass(nil)
+        let same = ahead.result == whole.result
+        if !same { different += 1 }
+        print("\(cut.map { "Cut to \($0) s" } ?? "Whole recording"): \(ahead.took) instead of \(whole.took), \(whole.result.split(separator: "\n").count) lines and voices, \(same ? "the same" : "DIFFERENT")")
+        if !same, args["show"] != nil {
+            for (a, b) in zip(ahead.result.split(separator: "\n"), whole.result.split(separator: "\n")) where a != b { print("  ahead \(a)\n  whole \(b)") }
+        }
+    }
+    if different > 0 { fail("\(different) results differ") }
 
 case "join":
     guard let rootPath = args["root"] else { fail("join --root <dir> [--meetings <id,id,…>]") }

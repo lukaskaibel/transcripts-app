@@ -225,6 +225,8 @@ public final class AudioFileWriter {
     public enum Encoding {
         /// 16-bit PCM in a CAF file. Used while recording: a crash leaves a readable file behind.
         case pcm
+        /// 32-bit PCM in a CAF file: the samples exactly as they are.
+        case float
         /// AAC in an M4A file, about a fifth of the size. Used for keeping recordings.
         case aac
     }
@@ -239,13 +241,13 @@ public final class AudioFileWriter {
         try? FileManager.default.removeItem(at: url)
         let settings: [String: Any]
         switch encoding {
-        case .pcm:
+        case .pcm, .float:
             settings = [
                 AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: SpeechAudio.sampleRate,
                 AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMBitDepthKey: encoding == .float ? 32 : 16,
+                AVLinearPCMIsFloatKey: encoding == .float,
                 AVLinearPCMIsBigEndianKey: false,
             ]
         case .aac:

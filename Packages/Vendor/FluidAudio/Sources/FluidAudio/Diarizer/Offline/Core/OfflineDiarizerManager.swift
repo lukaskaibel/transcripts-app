@@ -203,6 +203,18 @@ public final class OfflineDiarizerManager {
         audioLoadingSeconds: TimeInterval = 0,
         progressCallback: (@Sendable (Int, Int) -> Void)? = nil
     ) async throws -> PreparedDiarization {
+        try await prepare(
+            audioSource: audioSource, windows: nil, audioLoadingSeconds: audioLoadingSeconds,
+            progressCallback: progressCallback)
+    }
+
+    /// `windows` limits it to those analysis windows of the audio, numbered from its beginning; all when nil.
+    func prepare(
+        audioSource: AudioSampleSource,
+        windows: Range<Int>?,
+        audioLoadingSeconds: TimeInterval = 0,
+        progressCallback: (@Sendable (Int, Int) -> Void)? = nil
+    ) async throws -> PreparedDiarization {
         try config.validate()
         if models == nil {
             try await prepareModels()
@@ -238,6 +250,7 @@ public final class OfflineDiarizerManager {
                         audioSource: audioSource,
                         segmentationModel: capturedModels.segmentationModel,
                         config: capturedConfig,
+                        windows: windows,
                         chunkHandler: { chunk in
                             progressCallback?(chunk.chunkIndex + 1, totalChunks)
                             switch chunkContinuation.yield(chunk) {
@@ -327,6 +340,15 @@ public final class OfflineDiarizerManager {
             prepareWallSeconds: Date().timeIntervalSince(prepareStart)
         )
     }
+
+    /// The PLDA features of all embeddings, in the batches a pass over the whole audio makes them in.
+    func rhoFeatures(of embeddings: [[Float]]) async throws -> [[Double]] {
+        guard let models else { throw OfflineDiarizationError.modelNotLoaded("offline-diarizer") }
+        return try await PLDATransform(pldaRhoModel: models.pldaRhoModel, psi: models.pldaPsi).transform(embeddings)
+    }
+
+    /// The analysis windows' layout: how long each is and how far it is to the next, in samples.
+    var windowLayout: (window: Int, step: Int) { (config.samplesPerWindow, config.samplesPerStep) }
 
     /// Clusters and reconstructs a prepared diarization without repeating model inference.
     ///

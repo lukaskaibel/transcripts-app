@@ -41,10 +41,12 @@ struct OfflineSegmentationProcessor {
         )
     }
 
+    /// `windows` limits the pass to those analysis windows of the audio, numbered from its beginning; all when nil.
     func process(
         audioSource: AudioSampleSource,
         segmentationModel: MLModel,
         config: OfflineDiarizerConfig,
+        windows: Range<Int>? = nil,
         chunkHandler: SegmentationChunkHandler? = nil
     ) async throws -> SegmentationOutput {
         let totalSamples = audioSource.sampleCount
@@ -84,7 +86,7 @@ struct OfflineSegmentationProcessor {
         let onsetThreshold = config.speechOnsetThreshold
 
         let batchCapacity = 32
-        var globalChunkIndex = 0
+        var globalChunkIndex = windows?.lowerBound ?? 0
 
         let clock = ContinuousClock()
         var prepareDuration: Duration = .zero
@@ -187,12 +189,13 @@ struct OfflineSegmentationProcessor {
         }
 
         var processedAnyBatch = false
-        var offsetIterator = stride(from: 0, to: totalSamples, by: stepSize).makeIterator()
+        let endOffset = min(totalSamples, windows.map { $0.upperBound * stepSize } ?? totalSamples)
+        var offsetIterator = stride(from: globalChunkIndex * stepSize, to: endOffset, by: stepSize).makeIterator()
         var batchOffsets: [Int] = []
         batchOffsets.reserveCapacity(batchCapacity)
 
         do {
-            try await performWarmup()
+            if globalChunkIndex == 0 { try await performWarmup() }
         } catch {
             logger.debug("Segmentation warmup skipped due to error: \(error.localizedDescription)")
         }

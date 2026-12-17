@@ -69,6 +69,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **A meeting is finished seconds after it ends.** The careful pass over the recording now runs along while you are
+  still recording, so only a short rest is left: 5 seconds instead of 43 after an hour on an M4 Pro. The transcript and
+  the voices are the same as when the pass starts at the end; what was worked out ahead is only used where the sound
+  underneath is still the same. After *Continue Recording*, a recording cut back to the end of the call or a crash, the
+  app works out again whatever is missing. The live transcript comes first, and a device that gets too warm leaves the
+  work for the end.
+- **The call's echo comes out five minutes at a time**, each judged by the twenty minutes before, so a change of the
+  volume or the place in the middle of a long meeting counts only from there on.
 - **The voice map is a picture instead of a chart.** It stands at the top of People all the time, without a frame, a
   legend or a switch: each dot is something a person said, in their own colour, where it lies among the others, and their
   circle stands in the middle, larger the more the app has heard of them. A dot is deeper in colour the more it sounds
