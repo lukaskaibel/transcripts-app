@@ -1,34 +1,36 @@
 import QuartzCore
 import SwiftUI
 
-/// The dots of the voice map: they fly out of their circle when the page opens and then float about their places. Whoever
-/// stands out has a soft cloud of their colour behind them, and the rest of their dots join when one goes closer.
+/// The dots of the voice map: they fly out of their circle when the page opens and then float about their places. Each is
+/// solid, deep in colour where it sounds like the person usually does and paler the less it does. Whoever stands out has
+/// a soft glow of their colour behind them, and the rest of their dots join when one goes closer.
 ///
 /// Core Animation moves them, as it does the bars of a recording, so the app has nothing to do while they float.
 struct SwarmDots {
     struct Item {
         var swarm: VoiceSwarms.Swarm
-        var color: Color
+        var tint: (ground: Color, ink: Color)
     }
 
     var swarms: [Item]
     /// The swarm that stands out; the others step back.
     var focus: String?
     var zoom = SwarmZoom()
+    /// Where the dots of the person looked at closely go.
+    var close: [CGPoint] = []
     /// They just stand there (Reduce Motion).
     var isStill: Bool
 
     /// How much wider a swarm is while it stands out.
     static let spread: CGFloat = 1.12
-    /// Around the map, where the clouds fade out instead of ending.
-    static let edge: CGFloat = 36
+    /// How far the glow of a person looked at closely goes, beyond the map and under what is around it. On iPhone and
+    /// iPad the map is a row of a list, which cuts off what leaves it.
+    static let glow: CGFloat = Platform.isMobile ? 145 : 230
 }
 
 @MainActor
 private final class SwarmTrack {
     let root = CALayer()
-
-    init() { root.position = CGPoint(x: SwarmDots.edge, y: SwarmDots.edge) }
 
     private struct Group {
         var swarm: VoiceSwarms.Swarm
@@ -43,9 +45,13 @@ private final class SwarmTrack {
     private var focus: String?
     private var zoom = SwarmZoom()
 
-    private static let dotOpacity: Float = 0.42
+    /// From the middle outwards as light falls off, so there is no edge to see.
+    private static let fading: [(place: Double, opacity: Double)] = (0...12).map { step in
+        let place = Double(step) / 12
+        return (place, 0.24 * (exp(-place * place * 4.2) - exp(-4.2)) / (1 - exp(-4.2)))
+    }
 
-    func show(_ items: [(swarm: VoiceSwarms.Swarm, color: CGColor)], focus: String?, zoom: SwarmZoom, isStill: Bool) {
+    func show(_ items: [(swarm: VoiceSwarms.Swarm, ground: CGColor, ink: CGColor)], focus: String?, zoom: SwarmZoom, close: [CGPoint], isStill: Bool) {
         let isFirst = groups.isEmpty
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -54,7 +60,7 @@ private final class SwarmTrack {
             group.layer.removeFromSuperlayer()
             groups[id] = nil
         }
-        for (swarm, color) in items {
+        for (swarm, ground, ink) in items {
             let known = groups[swarm.id]
             var group = known ?? newGroup(swarm, index: groups.count, isStill: isStill)
             group.layer.position = swarm.center
@@ -70,10 +76,12 @@ private final class SwarmTrack {
                     return drop
                 }
                 group.cloud.isHidden = swarm.dots.count < 3
-                group.cloud.bounds = CGRect(x: 0, y: 0, width: swarm.reach * 3, height: swarm.reach * 3)
+                group.cloud.bounds = CGRect(x: 0, y: 0, width: swarm.reach * 4, height: swarm.reach * 4)
+                if focus == swarm.id, zoom == self.zoom { place(group, at: close, springs: false) }
             }
-            group.dots.forEach { $0.backgroundColor = color }
-            group.cloud.colors = [0.2, 0.1, 0].map { color.copy(alpha: $0) ?? color }
+            for (dot, layer) in zip(swarm.dots, group.dots) { layer.backgroundColor = Self.mix(ground, ink, 0.12 + 0.75 * dot.likeness) }
+            let light = Self.light(of: ink)
+            group.cloud.colors = Self.fading.map { light.copy(alpha: $0.opacity) ?? light }
             if known == nil {
                 // Clouds lie under everyone's dots. All at once they would be a murk, so only one shows at a time.
                 group.cloud.opacity = 0
@@ -85,7 +93,7 @@ private final class SwarmTrack {
             groups[swarm.id] = group
         }
         CATransaction.commit()
-        stepForward(focus, zoom: zoom, isStill: isStill)
+        stepForward(focus, zoom: zoom, close: close, isStill: isStill)
     }
 
     private func newGroup(_ swarm: VoiceSwarms.Swarm, index: Int, isStill: Bool) -> Group {
@@ -93,7 +101,7 @@ private final class SwarmTrack {
         cloud.type = .radial
         cloud.startPoint = CGPoint(x: 0.5, y: 0.5)
         cloud.endPoint = CGPoint(x: 1, y: 1)
-        cloud.locations = [0, 0.5, 1]
+        cloud.locations = Self.fading.map { $0.place as NSNumber }
         let layer = CALayer()
         let drifts = (0..<4).map { number in
             let drift = CALayer()
@@ -104,22 +112,25 @@ private final class SwarmTrack {
         return Group(swarm: swarm, layer: layer, cloud: cloud, drifts: drifts, dots: [])
     }
 
-    private func stepForward(_ focus: String?, zoom: SwarmZoom, isStill: Bool) {
+    private func stepForward(_ focus: String?, zoom: SwarmZoom, close: [CGPoint], isStill: Bool) {
         let zooms = zoom != self.zoom
         guard focus != self.focus || zooms else { return }
         let isClose = zoom != SwarmZoom()
+        let before = self.focus
         self.focus = focus
         CATransaction.begin()
         CATransaction.setAnimationDuration(zooms ? 0.35 : 0.25)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
         for (id, group) in groups {
             let isFocus = focus == id
-            group.layer.opacity = focus == nil || isFocus ? 1 : isClose ? 0.14 : 0.22
+            group.layer.opacity = focus == nil || isFocus ? 1 : isClose ? 0 : 0.22
             group.cloud.opacity = isFocus ? 1 : 0
             let scale = isFocus && !isClose ? SwarmDots.spread : 1
             group.layer.transform = CATransform3DMakeScale(scale, scale, 1)
+            let glow = isFocus && isClose ? SwarmDots.glow / (group.swarm.reach * 2 * zoom.scale) : 1
+            group.cloud.transform = CATransform3DMakeScale(glow, glow, 1)
             for (dot, layer) in zip(group.swarm.dots, group.dots) where dot.isExtra {
-                layer.opacity = isFocus && isClose ? Self.dotOpacity : 0
+                layer.opacity = isFocus && isClose ? 1 : 0
             }
         }
         CATransaction.commit()
@@ -130,15 +141,55 @@ private final class SwarmTrack {
         CATransaction.setDisableActions(true)
         root.transform = CATransform3DScale(CATransform3DMakeTranslation(zoom.shift.width, zoom.shift.height, 0), zoom.scale, zoom.scale, 1)
         if !isStill {
-            // The same spring as the circles', which SwiftUI moves.
-            let move = CASpringAnimation(perceptualDuration: SwarmZoom.duration, bounce: SwarmZoom.bounce)
-            move.keyPath = "transform"
+            let move = Self.spring("transform")
             move.fromValue = from
             move.toValue = root.transform
-            move.duration = move.settlingDuration
             root.add(move, forKey: "zoom")
         }
+        for id in Set([before, focus].compactMap { $0 }) {
+            guard let group = groups[id] else { continue }
+            place(group, at: isClose && id == focus ? close : group.swarm.dots.map { $0.offset }, springs: !isStill)
+        }
         CATransaction.commit()
+    }
+
+    /// The same spring as the circles', which SwiftUI moves.
+    private static func spring(_ key: String) -> CASpringAnimation {
+        let spring = CASpringAnimation(perceptualDuration: SwarmZoom.duration, bounce: SwarmZoom.bounce)
+        spring.keyPath = key
+        spring.duration = spring.settlingDuration
+        return spring
+    }
+
+    private func place(_ group: Group, at points: [CGPoint], springs: Bool) {
+        for (layer, point) in zip(group.dots, points) where layer.position != point {
+            if springs {
+                let move = Self.spring("position")
+                move.fromValue = (layer.presentation() ?? layer).position
+                move.toValue = point
+                layer.add(move, forKey: "place")
+            }
+            layer.position = point
+        }
+    }
+
+    /// A bright colour of the same hue: the ink itself, made to be read, would lie on the page as a grey haze.
+    private static func light(of ink: CGColor) -> CGColor {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let parts = ink.converted(to: space, intent: .defaultIntent, options: nil)?.components, parts.count >= 3,
+              let most = parts.prefix(3).max(), let least = parts.prefix(3).min(), most > 0 else { return ink }
+        // A person's colour becomes vivid, the user's grey stays one.
+        let isGrey = (most - least) / most < 0.2
+        let scaled = parts.prefix(3).map { part in
+            isGrey ? part / most * 0.72 : 0.96 * (1 - 0.48 * (most - part) / (most - least))
+        }
+        return CGColor(colorSpace: space, components: scaled + [1]) ?? ink
+    }
+
+    private static func mix(_ one: CGColor, _ other: CGColor, _ part: Double) -> CGColor {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let a = one.converted(to: space, intent: .defaultIntent, options: nil)?.components,
+              let b = other.converted(to: space, intent: .defaultIntent, options: nil)?.components else { return other }
+        return CGColor(colorSpace: space, components: zip(a, b).map { $0 + ($1 - $0) * part }) ?? other
     }
 
     private static func layer(for dot: VoiceSwarms.Dot) -> CALayer {
@@ -146,7 +197,7 @@ private final class SwarmTrack {
         layer.bounds = CGRect(x: 0, y: 0, width: dot.radius * 2, height: dot.radius * 2)
         layer.cornerRadius = dot.radius
         layer.position = dot.offset
-        layer.opacity = dot.isExtra ? 0 : dotOpacity
+        layer.opacity = dot.isExtra ? 0 : 1
         return layer
     }
 
@@ -173,7 +224,7 @@ private final class SwarmTrack {
     /// Slowly to and fro around its place, each its own way.
     private func float(_ layer: CALayer, seed: Int) {
         let angle = Double(seed) * 2.4
-        for (key, reach) in [("position.x", 2.2 * cos(angle)), ("position.y", 2.2 * sin(angle))] {
+        for (key, reach) in [("position.x", 1.4 * cos(angle)), ("position.y", 1.4 * sin(angle))] {
             let float = CABasicAnimation(keyPath: key)
             float.fromValue = -reach
             float.toValue = reach
@@ -207,6 +258,8 @@ extension SwarmDots: NSViewRepresentable {
         init() {
             super.init(frame: .zero)
             wantsLayer = true
+            // The glow goes beyond the map.
+            clipsToBounds = false
             layer?.addSublayer(track.root)
         }
 
@@ -226,7 +279,7 @@ extension SwarmDots: NSViewRepresentable {
         private func show() {
             guard let dots else { return }
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                track.show(dots.swarms.map { ($0.swarm, NSColor($0.color).cgColor) }, focus: dots.focus, zoom: dots.zoom, isStill: dots.isStill)
+                track.show(dots.swarms.map { ($0.swarm, NSColor($0.tint.ground).cgColor, NSColor($0.tint.ink).cgColor) }, focus: dots.focus, zoom: dots.zoom, close: dots.close, isStill: dots.isStill)
             }
         }
     }
@@ -255,7 +308,8 @@ extension SwarmDots: UIViewRepresentable {
 
         private func show() {
             guard let dots else { return }
-            track.show(dots.swarms.map { ($0.swarm, UIColor($0.color).resolvedColor(with: traitCollection).cgColor) }, focus: dots.focus, zoom: dots.zoom, isStill: dots.isStill)
+            func color(_ color: Color) -> CGColor { UIColor(color).resolvedColor(with: traitCollection).cgColor }
+            track.show(dots.swarms.map { ($0.swarm, color($0.tint.ground), color($0.tint.ink)) }, focus: dots.focus, zoom: dots.zoom, close: dots.close, isStill: dots.isStill)
         }
     }
 }

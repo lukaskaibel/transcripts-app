@@ -71,9 +71,10 @@ All notable changes to this project are recorded here. The format follows
 
 - **The voice map is a picture instead of a chart.** It stands at the top of People all the time, without a frame, a
   legend or a switch: each dot is something a person said, in their own colour, where it lies among the others, and their
-  circle stands in the middle, larger the more the app has heard of them. Where two people sound alike, their dots
-  mingle. The circles spring up one after another when the page opens. The pointer on someone, there or in the list,
-  brings them forward with their name while the others step back. A click goes closer: all their dots, and beside them
+  circle stands in the middle, larger the more the app has heard of them. A dot is deeper in colour the more it sounds
+  like that person usually does. Where two people sound alike, their dots mingle, side by side and none over another. The circles spring up one after another when the page opens. The pointer on someone, there or in the list,
+  brings them forward with their name while the others step back. A click goes closer: all their dots in a soft glow of
+  their colour, and beside them
   how many meetings and how long they have spoken, whom they sound like, their voice to listen to, and the way to
   everything else. A dashed circle asks who it is.
   The dots in a person's own window have lost their frame too and wear the same colour.
@@ -85,7 +86,7 @@ All notable changes to this project are recorded here. The format follows
   when there are any, the voices without a name. Sidebar, inbox and inspector are gone: a meeting is one page with its
   summary and its transcript below each other, and the line under its title says when it was and with whom. On the
   Mac the title bar switches between *Today* and *People* (⌘1, ⌘2) and holds the search and the settings, and at the
-  bottom are the record button and a separate one that imports. On the iPhone the tabs and the record button are at the
+  bottom, in clear glass, are the record button and a separate one that imports. On the iPhone the tabs and the record button are at the
   bottom, import and settings at the top right.
 - **The transcript is easier to read.** Who speaks stands small above their words, with their circle and in their colour,
   so a name no longer looks like a sentence; the words have more room, and someone who goes on after a pause isn't
@@ -94,7 +95,8 @@ All notable changes to this project are recorded here. The format follows
   *Reduce Motion* it fades.
 - **After a recording the meeting says what is happening to it.** One large ring with the percentage and the steps below
   it: take the echo out of the microphone, write everything down and tell the voices apart, recognise the voices you
-  know, write the summary. It replaces the bar with the quick live transcript below it, which would have changed under
+  know, write the summary. At the end the ring fills to 100 %, says *Done* for three seconds and makes way for the
+  meeting. It replaces the bar with the quick live transcript below it, which would have changed under
   your eyes; in the list the meeting's ring fills too.
 - **The sound while recording moves evenly.** The bars glide past instead of jumping on ten times a second, in the bar, the
   live transcript and the menu bar, and cost less power.

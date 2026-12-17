@@ -10,7 +10,7 @@ struct FinishingView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                FinishingRing(progress: finishing.progress, isWaiting: finishing.current == nil, size: 76)
+                FinishingRing(progress: finishing.progress, isWaiting: finishing.isWaiting, size: 76)
                     .padding(.bottom, 20)
                 Text(title)
                     .font(Platform.isMobile ? .title3.weight(.semibold) : .system(size: 17, weight: .semibold))
@@ -43,16 +43,19 @@ struct FinishingView: View {
         .padding(.top, 34)
         .padding(.bottom, 44)
         .animation(.smooth(duration: 0.4), value: finishing.current)
+        .animation(.smooth(duration: 0.4), value: finishing.isFinished)
     }
 
     private var title: String {
-        finishing.current == nil
+        if finishing.isFinished { return String(localized: "Fertig", comment: "processing step: everything is done") }
+        return finishing.isWaiting
             ? String(localized: "Gleich dran", comment: "a meeting waits until the one before it is finished")
             : String(localized: "Wird fertiggestellt", comment: "after a recording: the meeting is being transcribed and summarized")
     }
 
     private var note: String? {
-        if finishing.current == nil { return String(localized: "Davor wird noch ein anderes Meeting fertiggestellt.") }
+        if finishing.isFinished { return nil }
+        if finishing.isWaiting { return String(localized: "Davor wird noch ein anderes Meeting fertiggestellt.") }
         guard detail.meeting.origin == .recording else { return nil }
         return String(localized: "Die App hört die ganze Aufnahme noch einmal am Stück. Das wird genauer als live.")
     }
@@ -106,7 +109,8 @@ struct FinishingRing: View {
             Circle().stroke(Theme.text.opacity(0.09), lineWidth: width)
             if !isWaiting {
                 Circle()
-                    .trim(from: 0, to: progress.map { min(max($0, 0.06), 0.97) } ?? 0.28)
+                    // Full only when it is done; until then a little gap shows there is more to come.
+                    .trim(from: 0, to: progress.map { $0 >= 1 ? 1 : min(max($0, 0.06), 0.97) } ?? 0.28)
                     .stroke(Theme.text, style: StrokeStyle(lineWidth: width, lineCap: .round))
                     .animation(.smooth(duration: 0.9), value: progress)
                     .rotationEffect(.degrees(turning ? 270 : -90))

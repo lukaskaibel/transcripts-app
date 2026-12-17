@@ -195,6 +195,8 @@ public final class AppModel {
         didSet { if recording == nil { showsLive = false } }
     }
     public internal(set) var processingMeetingId: String?
+    /// Meetings finished a moment ago, shown done for a little while (see `showFinished`).
+    var justFinished: Set<String> = []
     public internal(set) var liveSummary: LiveSummary?
     public internal(set) var liveSummaryError: String?
     public internal(set) var engineState: SpeechEngineState = .idle
@@ -617,6 +619,8 @@ public final class AppModel {
         if settings.autoSummarize || summaryWanted, summaryProviderReady {
             await generateSummary(meetingId)
         }
+        guard !Task.isCancelled else { return }
+        showFinished(meetingId)
     }
 
     /// Compresses or removes the recording, as the retention setting says.

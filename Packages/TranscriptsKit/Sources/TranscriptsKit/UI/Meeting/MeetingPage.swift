@@ -62,6 +62,7 @@ struct MeetingPage: View {
         .foregroundStyle(Theme.text)
         .animation(.smooth(duration: 0.5), value: detail.meeting.status)
         .animation(.smooth(duration: 0.5), value: model.processingMeetingId)
+        .animation(.smooth(duration: 0.5), value: model.justFinished.contains(detail.meeting.id))
     }
 
     private static let header = "meeting.header"

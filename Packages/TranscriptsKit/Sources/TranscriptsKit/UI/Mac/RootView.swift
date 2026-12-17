@@ -311,7 +311,8 @@ private struct BottomBars: View {
         .padding(.bottom, compact ? 14 : 18)
     }
 
-    /// The system's own large glass buttons, each by itself: one records, one takes in a file.
+    /// Clear glass, each by itself: one records, one takes in a file. The glass is put on here, as on the running
+    /// recording's bar: the system's glass buttons take the app's ink as their colour and turn black in the front window.
     private var start: some View {
         HStack(spacing: 10) {
             Button {
@@ -319,23 +320,31 @@ private struct BottomBars: View {
             } label: {
                 HStack(spacing: 8) {
                     Circle().fill(Theme.recordingFill).frame(width: 11, height: 11)
-                    Text("Aufnehmen")
+                    Text("Aufnehmen").font(.system(size: 14, weight: .medium))
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 18)
+                .frame(height: 42)
+                .contentShape(Capsule())
             }
-            .buttonBorderShape(.capsule)
+            .glassEffect(.regular.interactive(), in: Capsule())
             .help(model.imminentMeeting.map { String(localized: "\($0.title) aufnehmen (⌘R)", comment: "tooltip: record this calendar meeting") } ?? String(localized: "Aufnahme starten (⌘R)"))
             .accessibilityLabel(Text("Aufnahme starten"))
             .accessibilityValue(model.imminentMeeting?.title ?? "")
             .debugFrame("record")
-            Button(action: importFiles) { Image(systemName: "square.and.arrow.down") }
-                .buttonBorderShape(.circle)
+            Button(action: importFiles) {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 15, weight: .medium))
+                    // The arrow's box looks lower than it is.
+                    .offset(y: -1)
+                    .frame(width: 42, height: 42)
+                    .contentShape(Circle())
+            }
+                .glassEffect(.regular.interactive(), in: Circle())
                 .help("Audiodatei importieren …")
                 .accessibilityLabel("Audiodatei importieren …")
                 .debugFrame("import")
         }
-        .buttonStyle(.glass)
-        .controlSize(.extraLarge)
+        .buttonStyle(PlainPressStyle())
     }
 
     private static let away = AnyTransition.move(edge: .bottom).combined(with: .opacity)

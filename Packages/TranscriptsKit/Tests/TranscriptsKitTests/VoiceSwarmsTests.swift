@@ -72,6 +72,37 @@ struct VoiceSwarmsTests {
         }
     }
 
+    @Test(arguments: [640.0, 350.0])
+    func noDotCoversAnotherOrHidesUnderACircle(width: Double) {
+        for seed in 1...5 {
+            let swarms = VoiceSwarms(crowd(13, unknown: 8, seed: seed), in: CGSize(width: width, height: 270)).swarms
+            let dots = swarms.flatMap { swarm in
+                swarm.dots.filter { !$0.isExtra }.map { (place: CGPoint(x: swarm.center.x + $0.offset.x, y: swarm.center.y + $0.offset.y), radius: $0.radius) }
+            }
+            var covered = 0
+            for (index, dot) in dots.enumerated() {
+                for other in dots[(index + 1)...] where hypot(dot.place.x - other.place.x, dot.place.y - other.place.y) < dot.radius + other.radius { covered += 1 }
+                for swarm in swarms where hypot(dot.place.x - swarm.center.x, dot.place.y - swarm.center.y) < swarm.radius + dot.radius { covered += 1 }
+            }
+            #expect(covered == 0)
+            #expect(dots.count > (width > 500 ? 150 : 100))
+        }
+    }
+
+    @Test(arguments: [640.0, 350.0])
+    func closeUpAllDotsFitAroundTheirCircle(width: Double) {
+        let size = CGSize(width: width, height: 270)
+        for swarm in VoiceSwarms(crowd(13, unknown: 0), in: size).swarms {
+            let zoom = SwarmZoom(on: swarm, in: size), points = swarm.closeUp(zoom, in: size)
+            #expect(points.count == swarm.dots.count)
+            for (point, dot) in zip(points, swarm.dots) {
+                let distance = hypot(point.x, point.y)
+                #expect(distance + dot.radius <= SwarmZoom.room(in: size) / zoom.scale + 0.5)
+                #expect(distance - dot.radius >= swarm.radius)
+            }
+        }
+    }
+
     @Test func voicesAtTheSamePlaceMoveApart() {
         let voices = (0..<4).map { VoicePlaces.Voice(id: "\($0)", x: 0, y: 0, speech: 100) }
         let swarms = VoiceSwarms(VoicePlaces(voices: voices), in: CGSize(width: 640, height: 270)).swarms
