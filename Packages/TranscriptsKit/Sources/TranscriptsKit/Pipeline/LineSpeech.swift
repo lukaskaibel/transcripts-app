@@ -1,3 +1,4 @@
+import FluidAudio
 import Foundation
 
 /// Where in a line its voice is.
@@ -20,8 +21,8 @@ public enum LineSpeech {
 
     /// The stretches of the channel's speech `regions` (sorted by time) that belong to the line from `start` to `end`.
     /// Without the time its last word began, everything heard in the line counts up to its last speech about as loud
-    /// as the rest, judged on `samples` (the channel's audio).
-    public static func parts(from start: Double, to end: Double, lastWordStart: Double? = nil, in regions: [ClosedRange<Double>], samples: [Float]? = nil) -> [ClosedRange<Double>] {
+    /// as the rest, judged on `audio` (the channel's).
+    public static func parts(from start: Double, to end: Double, lastWordStart: Double? = nil, in regions: [ClosedRange<Double>], audio: (any AudioSampleSource)? = nil) -> [ClosedRange<Double>] {
         let reach = min(end, (lastWordStart ?? end) + lastWordReach)
         var parts: [ClosedRange<Double>] = []
         // The first region that ends after the line starts; regions don't overlap, so their ends are sorted too.
@@ -36,8 +37,8 @@ public enum LineSpeech {
             let part = max(region.lowerBound, start)...min(region.upperBound, end)
             if part.upperBound > part.lowerBound { parts.append(part) }
         }
-        if lastWordStart == nil, let samples, parts.count > 1 {
-            let levels = parts.map { level(of: $0, in: samples) }
+        if lastWordStart == nil, let audio, parts.count > 1 {
+            let levels = parts.map { level(of: $0, in: audio) }
             let loudest = levels.max() ?? 0
             if let last = levels.lastIndex(where: { $0 >= loudest - quieterThanLine }) { parts = Array(parts[...last]) }
         }
@@ -56,29 +57,31 @@ public enum LineSpeech {
         parts.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
     }
 
-    /// The audio to take a line's voice from: its speech parts one after another, at most `limit` seconds of them.
-    public static func audio(_ samples: [Float], parts: [ClosedRange<Double>], limit: Double = 20) -> [Float] {
-        var result: [Float] = []
-        let most = SpeechAudio.samples(limit)
-        for part in parts where result.count < most {
-            let lower = max(0, min(samples.count, SpeechAudio.samples(part.lowerBound)))
-            let upper = max(lower, min(samples.count, SpeechAudio.samples(part.upperBound), lower + most - result.count))
-            result += samples[lower..<upper]
+    /// The audio to take a line's voice from, in a track of `count` samples: its speech parts, at most `limit` seconds of
+    /// them.
+    static func ranges(of parts: [ClosedRange<Double>], count: Int, limit: Double = 20) -> [Range<Int>] {
+        var result: [Range<Int>] = []
+        var left = SpeechAudio.samples(limit)
+        for part in parts where left > 0 {
+            let lower = max(0, min(count, SpeechAudio.samples(part.lowerBound)))
+            let upper = max(lower, min(count, SpeechAudio.samples(part.upperBound), lower + left))
+            if upper > lower { result.append(lower..<upper) }
+            left -= upper - lower
         }
         return result
     }
 
     /// Where the line from `start` to `end` ends when fitted to the speech of its channel, and where its voice is. With no
     /// speech known for the channel, the line stays as it is and its voice is taken from all of it.
-    public static func fit(from start: Double, to end: Double, lastWordStart: Double? = nil, in regions: [ClosedRange<Double>], samples: [Float]? = nil) -> (end: Double, parts: [ClosedRange<Double>]) {
+    public static func fit(from start: Double, to end: Double, lastWordStart: Double? = nil, in regions: [ClosedRange<Double>], audio: (any AudioSampleSource)? = nil) -> (end: Double, parts: [ClosedRange<Double>]) {
         guard !regions.isEmpty, end > start else { return (end, end > start ? [start...end] : []) }
-        let parts = parts(from: start, to: end, lastWordStart: lastWordStart, in: regions, samples: samples)
+        let parts = parts(from: start, to: end, lastWordStart: lastWordStart, in: regions, audio: audio)
         return (self.end(of: parts, lineEnd: end, lastWordStart: lastWordStart), parts)
     }
 
     /// A line fitted to the speech of its channel (see `fit`); its last word ends with it.
-    public static func fitted(_ line: DraftLine, to regions: [ClosedRange<Double>], samples: [Float]? = nil) -> (line: DraftLine, parts: [ClosedRange<Double>]) {
-        let fit = fit(from: line.start, to: line.end, lastWordStart: line.words.last?.start, in: regions, samples: samples)
+    public static func fitted(_ line: DraftLine, to regions: [ClosedRange<Double>], audio: (any AudioSampleSource)? = nil) -> (line: DraftLine, parts: [ClosedRange<Double>]) {
+        let fit = fit(from: line.start, to: line.end, lastWordStart: line.words.last?.start, in: regions, audio: audio)
         var result = line
         result.end = fit.end
         for index in result.words.indices where result.words[index].end > result.end {
@@ -87,10 +90,9 @@ public enum LineSpeech {
         return (result, fit.parts)
     }
 
-    /// The loudness of a stretch of `samples`, in dBFS.
-    static func level(of part: ClosedRange<Double>, in samples: [Float]) -> Float {
-        let lower = max(0, min(samples.count, SpeechAudio.samples(part.lowerBound)))
-        let upper = max(lower, min(samples.count, SpeechAudio.samples(part.upperBound)))
-        return 20 * log10(max(SpeechAudio.rms(samples[lower..<upper]), 1e-7))
+    /// The loudness of a stretch of `audio`, in dBFS.
+    static func level(of part: ClosedRange<Double>, in audio: any AudioSampleSource) -> Float {
+        let range = MeetingProcessor.range(of: audio.sampleCount, from: part.lowerBound, to: part.upperBound)
+        return 20 * log10(max(SpeechAudio.rms((try? audio.samples(in: range)) ?? []), 1e-7))
     }
 }

@@ -92,6 +92,9 @@ public actor SpeechEngine {
     public static let shared = SpeechEngine()
 
     private var asr: AsrManager?
+    /// The same speech model once more, for the work ahead of the pass while a meeting is recorded (see
+    /// `RecordingFollower`), so it doesn't get in the way of the live transcript.
+    private var asrAhead: AsrManager?
     private var loadedModel: TranscriptionModel?
     private var vad: VadManager?
     private var embedder: DiarizerManager?
@@ -134,6 +137,7 @@ public actor SpeechEngine {
                 let manager = AsrManager(config: .default)
                 try await manager.loadModels(models)
                 asr = manager
+                asrAhead = nil
                 loadedModel = model
             }
             if vad == nil {
@@ -183,6 +187,7 @@ public actor SpeechEngine {
     /// Frees the models' memory, for example after the transcription model was switched.
     public func unload() {
         asr = nil
+        asrAhead = nil
         loadedModel = nil
     }
 
@@ -198,12 +203,39 @@ public actor SpeechEngine {
             input += [Float](repeating: 0, count: minimum - input.count)
         }
         var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
-        let result = try await asr.transcribe(input, decoderState: &state)
+        return Self.transcription(try await asr.transcribe(input, decoderState: &state))
+    }
+
+    private static func transcription(_ result: ASRResult) -> Transcription {
         let words = buildWordTimings(from: result.tokenTimings ?? []).map {
             TimedWord(text: $0.word, start: $0.startTime, end: $0.endTime)
         }
-        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Transcription(text: text, words: words)
+        return Transcription(text: result.text.trimmingCharacters(in: .whitespacesAndNewlines), words: words)
+    }
+
+    /// Transcribes a whole recording with what is already known of it; the same result as without. `ahead`: while a
+    /// meeting is still recorded.
+    public func transcribe(_ audio: any AudioSampleSource, with windows: TranscribedWindows, ahead: Bool = false) async throws -> Transcription {
+        guard audio.sampleCount >= SpeechAudio.samples(1.0) else { return try await transcribe(audio.samples(in: 0..<audio.sampleCount)) }
+        guard let asr = ahead ? try await transcriberAhead() : asr else { throw SpeechError.notReady }
+        return Self.transcription(try await asr.transcribe(audio, with: windows))
+    }
+
+    /// Transcribes the next window of a recording that is still running; false when there isn't enough audio for one.
+    /// The windows belong to `model`: with another one loaded by now, it throws.
+    public func transcribeNextWindow(of audio: any AudioSampleSource, into windows: TranscribedWindows, model: TranscriptionModel) async throws -> Bool {
+        guard loadedModel == model, let asr = try await transcriberAhead() else { throw SpeechError.notReady }
+        return try await asr.transcribeNextWindow(of: audio, into: windows)
+    }
+
+    private func transcriberAhead() async throws -> AsrManager? {
+        if let asrAhead { return asrAhead }
+        guard let asr else { return nil }
+        let worker = await asr.makeWorker()
+        // Another model may have been loaded meanwhile.
+        guard self.asr === asr else { throw SpeechError.notReady }
+        asrAhead = worker
+        return worker
     }
 
     // MARK: Voice activity
@@ -222,8 +254,35 @@ public actor SpeechEngine {
     /// Stretches of speech in a whole recording.
     public func speechRegions(in samples: [Float]) async throws -> [ClosedRange<Double>] {
         guard let vad else { throw SpeechError.notReady }
-        let segments = try await vad.segmentSpeech(samples, config: VadSegmentationConfig(minSpeechDuration: 0.25, minSilenceDuration: 0.5))
-        return segments.map { $0.startTime...$0.endTime }
+        var probabilities = SpeechProbabilities()
+        return try await Self.regions(vad.segmentSpeech(samples, with: &probabilities, config: Self.regionConfiguration))
+    }
+
+    /// Stretches of speech in a whole recording, with what is already known of its beginning; the same as without.
+    public func speechRegions(in samples: [Float], with probabilities: SpeechProbabilities) async throws -> [ClosedRange<Double>] {
+        guard let vad else { throw SpeechError.notReady }
+        var probabilities = probabilities
+        return try await Self.regions(vad.segmentSpeech(samples, with: &probabilities, config: Self.regionConfiguration))
+    }
+
+    /// Stretches of speech in a recording as far as it was listened to.
+    public func speechRegions(of probabilities: SpeechProbabilities) async throws -> [ClosedRange<Double>] {
+        guard let vad else { throw SpeechError.notReady }
+        return Self.regions(await vad.segmentSpeech(probabilities, config: Self.regionConfiguration))
+    }
+
+    /// Listens on in a recording that is still running: `samples` are whole blocks that follow what was heard before.
+    public func listen(to samples: [Float], after probabilities: SpeechProbabilities) async throws -> SpeechProbabilities {
+        guard let vad else { throw SpeechError.notReady }
+        var probabilities = probabilities
+        try await vad.listen(to: samples[...], into: &probabilities)
+        return probabilities
+    }
+
+    private static let regionConfiguration = VadSegmentationConfig(minSpeechDuration: 0.25, minSilenceDuration: 0.5)
+
+    private static func regions(_ segments: [VadSegment]) -> [ClosedRange<Double>] {
+        segments.map { $0.startTime...$0.endTime }
     }
 
     // MARK: Voices
@@ -274,10 +333,29 @@ public actor SpeechEngine {
         let result = try await diarizer.process(audio: samples) { done, total in
             progress?(total > 0 ? Double(done) / Double(total) : 0)
         }
-        let turns = result.segments
+        return Self.diarization(result)
+    }
+
+    private static func diarization(_ result: DiarizationResult) -> Diarization {
+        Diarization(turns: result.segments
             .map { SpeakerTurn(speaker: $0.speakerId, start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds)) }
-            .sorted { $0.start < $1.start }
-        return Diarization(turns: turns)
+            .sorted { $0.start < $1.start })
+    }
+
+    /// Who spoke when in a whole recording, with what is already known of it; the same result as without.
+    public func diarize(_ audio: any AudioSampleSource, with windows: DiarizedWindows, progress: (@Sendable (Double) -> Void)? = nil) async throws -> Diarization {
+        guard let diarizer else { throw SpeechError.notReady }
+        guard audio.sampleCount >= SpeechAudio.samples(2) else { return Diarization(turns: []) }
+        return Self.diarization(try await diarizer.process(audio, with: windows) { done, total in
+            progress?(total > 0 ? Double(done) / Double(total) : 0)
+        })
+    }
+
+    /// Analyses the voices in the next stretch of a recording that is still running; nil when there isn't enough audio.
+    public func diarizeNextWindows(of audio: any AudioSampleSource, after windows: DiarizedWindows) async throws -> DiarizedWindows? {
+        guard let diarizer else { throw SpeechError.notReady }
+        var windows = windows
+        return try await diarizer.prepareNextWindows(of: audio, into: &windows) ? windows : nil
     }
 }
 

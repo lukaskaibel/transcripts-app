@@ -58,12 +58,12 @@ model not even that.
 
 ### A meeting, finished when it ends
 
-About half a minute after a call, the meeting is transcribed again in a careful second pass, the voices are told apart
-and named, and the summary is written: a short overview, the decisions, action items with owner and due day, open
-questions, and below them every topic of the meeting with what was said about it. Each part copies with one click, the
-action items as a checklist, ready to paste into a chat, a ticket or a note. The transcript follows on the same page;
-play any line, set markers while recording, export as Markdown, or search every transcript
-with ⌘K.
+The app goes over the recording a second time, more carefully, while you are still talking, so a few seconds after a
+call the transcript is done, the voices are told apart and named, and the summary is written: a short overview, the
+decisions, action items with owner and due day, open questions, and below them every topic of the meeting with what was
+said about it. Each part copies with one click, the action items as a checklist, ready to paste into a chat, a ticket or
+a note. The transcript follows on the same page; play any line, set markers while recording, export as Markdown, or
+search every transcript with ⌘K.
 
 The window is one list, without a sidebar. The meeting that runs or starts within ten minutes stands in a box at the
 top, with who is invited and the buttons to join and to record it; below it are today's other meetings, and everything
@@ -164,7 +164,7 @@ Summaries use Anthropic, OpenAI or Google (Ollama runs on the Mac only).
   track, predicted from the call track itself, so playback has every voice once and your own lines stay complete.
 - **Transcribes on the Mac.** NVIDIA's Parakeet model runs on the Neural Engine through
   [FluidAudio](https://github.com/FluidInference/FluidAudio): a live transcript while you talk, and a second, careful
-  pass when the meeting ends. 25 European languages, also mixed in one meeting.
+  pass that is done seconds after the meeting ends. 25 European languages, also mixed in one meeting.
 - **Tells the voices apart and learns them.** Every line gets its own voice fingerprint; a clear match with a known
   person is named automatically, a weaker one is suggested, and an unsure one reads "Hai or Julian?". Names from the
   conversation ("Thomas, does that work for you?", "this is Paula") and the calendar's invitees become suggestions you
@@ -335,8 +335,9 @@ per person, which makes the voices harder to tell apart than real people):
 | the same, after confirming the voices of the first meeting | 6 for 6 | 100 % (4 named automatically, 1 suggested from her introduction) |
 | 5 people recorded in a room (one track), known voices | 5 for 5 | 99–100 % |
 
-Speed: a 30-minute meeting is finished about 30 seconds after it ends (about 65 times real time, up to 1.3 GB of
-memory). The live transcript keeps up with several times real time.
+Speed: most of the work is done while the meeting runs. On an M4 Pro, the transcript of an hour is finished 5 to 6
+seconds after the recording stops. Without that head start (an imported file, or after a crash) the same hour takes
+about 45 seconds, up to 1.3 GB of memory. `transcripts-cli ahead` checks that both ways give the same.
 
 ## For contributors
 
@@ -440,10 +441,12 @@ The project follows [semantic versioning](https://semver.org). Every release is 
 ## Acknowledgements
 
 Built with [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0), vendored in
-`Packages/Vendor/FluidAudio` at the commit in `UPSTREAM_COMMIT`, without its NemoTextProcessing binary; its licences
-for third-party parts are in `ThirdPartyLicenses`. It runs NVIDIA's Parakeet speech recognition and pyannote's and
-WeSpeaker's voice models, downloaded from FluidAudio's Hugging Face repositories, where their licences are listed. The
-database is [GRDB](https://github.com/groue/GRDB.swift) (MIT).
+`Packages/Vendor/FluidAudio` at the commit in `UPSTREAM_COMMIT`, without its NemoTextProcessing binary and with
+additions to analyse a recording that is still running (`TranscribedWindows`, `DiarizedWindows`, `SpeechProbabilities`
+and what they need in `ChunkProcessor`, `OfflineDiarizerManager`, `OfflineSegmentationProcessor` and `VadManager`);
+its licences for third-party parts are in `ThirdPartyLicenses`. It runs NVIDIA's Parakeet speech recognition and
+pyannote's and WeSpeaker's voice models, downloaded from FluidAudio's Hugging Face repositories, where their licences
+are listed. The database is [GRDB](https://github.com/groue/GRDB.swift) (MIT).
 
 ## License
 

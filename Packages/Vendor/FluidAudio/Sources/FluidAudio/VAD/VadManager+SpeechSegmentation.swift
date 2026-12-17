@@ -24,9 +24,17 @@ extension VadManager {
         totalSamples: Int,
         config: VadSegmentationConfig = .default
     ) async -> [VadSegment] {
-        guard !vadResults.isEmpty, totalSamples > 0 else { return [] }
+        await segmentSpeech(
+            probabilities: vadResults.map { $0.probability }, totalSamples: totalSamples, config: config)
+    }
 
-        let probabilities = vadResults.map { $0.probability }
+    func segmentSpeech(
+        probabilities: [Float],
+        totalSamples: Int,
+        config: VadSegmentationConfig
+    ) async -> [VadSegment] {
+        guard !probabilities.isEmpty, totalSamples > 0 else { return [] }
+
         // If the caller pins the negative threshold, derive a matching entry threshold via the offset.
         let thresholdOverride: Float? = {
             guard let negative = config.negativeThreshold else { return nil }

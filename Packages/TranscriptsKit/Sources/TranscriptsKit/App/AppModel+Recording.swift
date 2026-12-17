@@ -189,6 +189,7 @@ extension AppModel {
         liveSummaryTask = nil
         liveSummary = nil
         liveSummaryError = nil
+        followers[session.meetingId] = session.follower
         enqueueProcessing(session.meetingId)
         select(session.meetingId)
         Task { await rescheduleReminders() }

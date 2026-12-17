@@ -23,14 +23,9 @@ public enum EchoSuppressor {
 
     /// The microphone without the call's echo, or nil when there is none worth taking out.
     public static func clean(microphone: [Float], reference: [Float]) -> [Float]? {
-        let length = min(microphone.count, reference.count)
-        guard length >= SpeechAudio.samples(10) else { return nil }
-        guard let delays = Self.delays(microphone: microphone, reference: reference, length: length) else { return nil }
-        let frames = 1 + (length - frameLength) / hop
-        let shifts = (0..<frames).map { delays.frameShift(at: $0) }
-        let spectra = Spectra(microphone: microphone, reference: reference, frames: frames)
-        guard let model = EchoModel.fit(spectra, shifts: shifts), model.echoShare >= 0.02 else { return nil }
-        return apply(model, microphone: microphone, reference: reference, frames: frames, shifts: shifts)
+        let cleaner = EchoCleaner()
+        let cleaned = cleaner.clean(microphone, reference, from: 0, isWhole: true)
+        return cleaner.foundEcho ? cleaned : nil
     }
 
     // MARK: Delay
@@ -53,70 +48,69 @@ public enum EchoSuppressor {
         }
     }
 
-    /// The delay, measured by cross-correlation with phase transform (a sharp peak where the microphone
-    /// repeats the call) on windows of the call where someone speaks, at a quarter of the sample rate.
-    static func delays(microphone: [Float], reference: [Float], length: Int) -> Delays? {
-        let decimation = 4
-        let block = SpeechAudio.samples(3)
-        let window = SpeechAudio.samples(6) / decimation
-        let maxLag = SpeechAudio.samples(1) / decimation
-        let size = 1 << 16
-        let fft = RealFFT(count: size)
-        let mic = decimated(microphone, by: decimation, count: length)
-        let ref = decimated(reference, by: decimation, count: length)
+    /// The delay is measured on every `delayBlock` samples, on a window of 6 s around them and up to 1 s of lag.
+    static let delayBlock = SpeechAudio.samples(3)
+    private static let decimation = 4
+    private static let delayWindow = SpeechAudio.samples(6) / decimation
+    private static let maxLag = SpeechAudio.samples(1) / decimation
+
+    /// The samples needed to measure the delay of `block` as it is measured in a longer recording.
+    static func samplesNeeded(forDelayOf block: Int) -> Int {
+        max(maxLag + delayWindow + maxLag, (block * delayBlock + delayBlock / 2) / decimation + delayWindow / 2 + maxLag) * decimation
+    }
+
+    /// The delay of one block, measured by cross-correlation with phase transform (a sharp peak where the microphone
+    /// repeats the call) on a window of the call where someone speaks, at a quarter of the sample rate; nil where there
+    /// is no clear peak. `length` is how much there is of both tracks; they are given from sample `base` on.
+    static func delay(ofBlock index: Int, microphone: [Float], reference: [Float], base: Int, length: Int, fft: RealFFT) -> Double? {
         let shortLength = length / decimation
-        var measured: [Double?] = []
-        var a = [Float](repeating: 0, count: size)
-        var b = [Float](repeating: 0, count: size)
-        var blockStart = 0
-        while blockStart < length {
-            defer { blockStart += block }
-            let start = max(maxLag, min((blockStart + block / 2) / decimation - window / 2, shortLength - window - maxLag))
-            guard start >= maxLag, start + window + maxLag <= shortLength,
-                  SpeechAudio.rms(ref[start..<(start + window)]) >= 0.005 else {
-                measured.append(nil)
-                continue
-            }
-            vDSP.fill(&a, with: 0)
-            vDSP.fill(&b, with: 0)
-            a.replaceSubrange(0..<(window + 2 * maxLag), with: mic[(start - maxLag)..<(start + window + maxLag)])
-            b.replaceSubrange(0..<window, with: ref[start..<(start + window)])
-            let correlation = fft.phaseCorrelation(a, b)
-            let lags = Array(correlation[0..<(2 * maxLag)])
-            let (peakIndex, peak) = vDSP.indexOfMaximum(lags)
-            let mean = vDSP.meanMagnitude(lags)
-            measured.append(peak / max(mean, 1e-12) > 12 ? Double((Int(peakIndex) - maxLag) * decimation) : nil)
-        }
+        let center = (index * delayBlock + delayBlock / 2) / decimation
+        let start = max(maxLag, min(center - delayWindow / 2, shortLength - delayWindow - maxLag))
+        guard start >= maxLag, start + delayWindow + maxLag <= shortLength else { return nil }
+        let ref = decimated(reference, from: start * decimation - base, by: decimation, count: delayWindow)
+        guard SpeechAudio.rms(ref) >= 0.005 else { return nil }
+        let mic = decimated(microphone, from: (start - maxLag) * decimation - base, by: decimation, count: delayWindow + 2 * maxLag)
+        var a = [Float](repeating: 0, count: fft.count)
+        var b = [Float](repeating: 0, count: fft.count)
+        a.replaceSubrange(0..<mic.count, with: mic)
+        b.replaceSubrange(0..<ref.count, with: ref)
+        let lags = Array(fft.phaseCorrelation(a, b)[0..<(2 * maxLag)])
+        let (peakIndex, peak) = vDSP.indexOfMaximum(lags)
+        let mean = vDSP.meanMagnitude(lags)
+        return peak / max(mean, 1e-12) > 12 ? Double((Int(peakIndex) - maxLag) * decimation) : nil
+    }
+
+    /// The delay over the meeting from the blocks' `measured` ones: gaps filled from the neighbours, single wrong peaks
+    /// smoothed out. Nil where too few blocks have a delay for there to be an echo.
+    static func delays(measured: [Double?]) -> Delays? {
         let found = measured.compactMap { $0 }
-        let active = measured.count
-        guard found.count >= 3, Double(found.count) >= Double(active) * 0.1 else { return nil }
-        // Fill the gaps from the neighbours, then smooth out single wrong peaks.
+        guard found.count >= 3, Double(found.count) >= Double(measured.count) * 0.1 else { return nil }
         var filled = measured
         var lastKnown: Double?
         for index in filled.indices {
             if let value = filled[index] { lastKnown = value } else { filled[index] = lastKnown }
         }
-        var nextKnown: Double?
-        for index in filled.indices.reversed() {
-            if let value = measured[index] { nextKnown = value }
-            if filled[index] == nil { filled[index] = nextKnown }
-        }
-        let values = filled.map { $0 ?? found[found.count / 2] }
+        let first = found[0]
+        let values = filled.map { $0 ?? first }
         let smoothed = values.indices.map { index -> Double in
             let neighbourhood = values[max(0, index - 2)...min(values.count - 1, index + 2)].sorted()
             return neighbourhood[neighbourhood.count / 2]
         }
-        return Delays(values: smoothed, block: block)
+        return Delays(values: smoothed, block: delayBlock)
     }
 
     /// Every `factor`-th sample, averaged over its neighbours (a rough low-pass, enough for finding a delay).
     static func decimated(_ samples: [Float], by factor: Int, count: Int) -> [Float] {
-        let output = count / factor
+        decimated(samples, from: 0, by: factor, count: count / factor)
+    }
+
+    /// `output` samples, starting at `offset`.
+    private static func decimated(_ samples: [Float], from offset: Int, by factor: Int, count output: Int) -> [Float] {
         guard output > 0 else { return [] }
         var result = [Float](repeating: 0, count: output)
         let filter = [Float](repeating: 1 / Float(factor), count: factor)
         samples.withUnsafeBufferPointer { input in
-            vDSP_desamp(input.baseAddress!, vDSP_Stride(factor), filter, &result, vDSP_Length(output), vDSP_Length(factor))
+            vDSP_desamp(input.baseAddress! + offset, vDSP_Stride(factor), filter, &result, vDSP_Length(output), vDSP_Length(factor))
         }
         return result
     }
@@ -147,37 +141,14 @@ public enum EchoSuppressor {
         }
     }
 
-    /// Power per band and frame of both tracks, for fitting the echo.
-    struct Spectra {
-        var microphone: [Float]
-        var reference: [Float]
-        var frames: Int
-
-        init(microphone mic: [Float], reference ref: [Float], frames: Int) {
-            self.frames = frames
-            let bands = Bands.count
-            var micBands = [Float](repeating: 0, count: frames * bands)
-            var refBands = [Float](repeating: 0, count: frames * bands)
-            let fft = RealFFT(count: frameLength)
-            var power = [Float](repeating: 0, count: Bands.bins)
-            for frame in 0..<frames {
-                fft.power(of: mic, at: frame * hop, window: Bands.window, into: &power)
-                Self.sumBands(power, into: &micBands, at: frame * bands)
-                fft.power(of: ref, at: frame * hop, window: Bands.window, into: &power)
-                Self.sumBands(power, into: &refBands, at: frame * bands)
-            }
-            microphone = micBands
-            reference = refBands
-        }
-
-        static func sumBands(_ power: [Float], into target: inout [Float], at offset: Int) {
-            power.withUnsafeBufferPointer { bins in
-                for band in 0..<Bands.count {
-                    var sum: Float = 0
-                    let start = Bands.edges[band]
-                    vDSP_sve(bins.baseAddress! + start, 1, &sum, vDSP_Length(Bands.edges[band + 1] - start))
-                    target[offset + band] = sum
-                }
+    /// Sums a spectrum's power into its bands.
+    static func sumBands(_ power: [Float], into target: inout [Float], at offset: Int) {
+        power.withUnsafeBufferPointer { bins in
+            for band in 0..<Bands.count {
+                var sum: Float = 0
+                let start = Bands.edges[band]
+                vDSP_sve(bins.baseAddress! + start, 1, &sum, vDSP_Length(Bands.edges[band + 1] - start))
+                target[offset + band] = sum
             }
         }
     }
@@ -193,22 +164,11 @@ public enum EchoSuppressor {
 
         static let maximumFrames = 20_000
 
-        static func fit(_ spectra: Spectra, shifts: [Int]) -> EchoModel? {
+        /// Fits the echo to the power per band (frames × bands) of the microphone and of the call aligned to it.
+        static func fit(microphone: [Float], aligned: [Float]) -> EchoModel? {
             let bands = Bands.count
-            let frames = spectra.frames
-            // The call aligned to the microphone, with a frame of slack either way.
-            var aligned = [Float](repeating: 0, count: frames * bands)
-            for frame in 0..<frames {
-                let source = frame - shifts[frame]
-                guard source >= 1, source < frames - 1 else { continue }
-                for band in 0..<bands {
-                    aligned[frame * bands + band] = max(
-                        spectra.reference[(source - 1) * bands + band],
-                        spectra.reference[source * bands + band],
-                        spectra.reference[(source + 1) * bands + band]
-                    )
-                }
-            }
+            let frames = aligned.count / bands
+            guard frames > taps else { return nil }
             // Frames in which the call clearly talks.
             var loudness = [Float](repeating: 0, count: frames)
             aligned.withUnsafeBufferPointer { values in
@@ -237,7 +197,7 @@ public enum EchoSuppressor {
                 scale = max(scale / Float(n), 1e-20)
                 for (row, frame) in active.enumerated() {
                     for tap in 0..<taps { design[row * taps + tap] = aligned[(frame - tap) * bands + band] / scale }
-                    target[row] = spectra.microphone[frame * bands + band] / scale
+                    target[row] = microphone[frame * bands + band] / scale
                 }
                 var weights = [Float](repeating: 1, count: n)
                 var solution = [Float](repeating: 0, count: taps)
@@ -314,130 +274,6 @@ public enum EchoSuppressor {
             }
             return x
         }
-    }
-
-    // MARK: Suppression
-
-    static func apply(_ model: EchoModel, microphone: [Float], reference: [Float], frames: Int, shifts: [Int]) -> [Float] {
-        let bins = Bands.bins
-        let bands = Bands.count
-        let half = frameLength / 2
-        let fft = RealFFT(count: frameLength)
-        let window = Bands.window
-        let length = microphone.count
-        // Coefficients per tap and bin.
-        var perBin = [Float](repeating: 0, count: taps * bins)
-        for tap in 0..<taps {
-            for bin in 0..<bins { perBin[tap * bins + bin] = model.coefficients[tap * bands + Bands.ofBin[bin]] }
-        }
-
-        // The call's power per frame, computed when first needed and kept for a while in a ring.
-        let ringSize = 1024
-        var ring = [Float](repeating: 0, count: ringSize * bins)
-        var ringFrame = [Int](repeating: -1, count: ringSize)
-        var scratch = [Float](repeating: 0, count: bins)
-        func referencePower(_ frame: Int) -> Int? {
-            guard frame >= 0, frame < frames else { return nil }
-            let slot = frame % ringSize
-            if ringFrame[slot] != frame {
-                fft.power(of: reference, at: frame * hop, window: window, into: &scratch)
-                ring.replaceSubrange(slot * bins..<(slot + 1) * bins, with: scratch)
-                ringFrame[slot] = frame
-            }
-            return slot * bins
-        }
-
-        // The aligned call of the last `taps` frames, newest at `frame % taps`.
-        var history = [Float](repeating: 0, count: taps * bins)
-        var output = [Float](repeating: 0, count: length)
-        var previousGain = [Float](repeating: 1, count: bins)
-        var real = [Float](repeating: 0, count: half)
-        var imaginary = [Float](repeating: 0, count: half)
-        var micPower = [Float](repeating: 0, count: bins)
-        var echo = [Float](repeating: 0, count: bins)
-        var gain = [Float](repeating: 0, count: bins)
-        var smoothed = [Float](repeating: 0, count: bins)
-        var frameOut = [Float](repeating: 0, count: frameLength)
-        var one: Float = 1
-        var minusOverestimation = -overestimation
-        var lowest = floor
-        var keep: Float = 0.6
-        var take: Float = 0.4
-
-        for frame in 0..<frames {
-            let slot = frame % taps
-            let source = frame - shifts[frame]
-            if let a = referencePower(source - 1), let b = referencePower(source), let c = referencePower(source + 1) {
-                ring.withUnsafeBufferPointer { values in
-                    history.withUnsafeMutableBufferPointer { target in
-                        let destination = target.baseAddress! + slot * bins
-                        vDSP_vmax(values.baseAddress! + a, 1, values.baseAddress! + b, 1, destination, 1, vDSP_Length(bins))
-                        vDSP_vmax(destination, 1, values.baseAddress! + c, 1, destination, 1, vDSP_Length(bins))
-                    }
-                }
-            } else {
-                history.replaceSubrange(slot * bins..<(slot + 1) * bins, with: repeatElement(0, count: bins))
-            }
-
-            // Predicted echo: the call of the last frames through the room.
-            vDSP.fill(&echo, with: 0)
-            perBin.withUnsafeBufferPointer { coefficients in
-                history.withUnsafeBufferPointer { past in
-                    echo.withUnsafeMutableBufferPointer { sum in
-                        for age in 0..<min(taps, frame + 1) {
-                            let row = coefficients.baseAddress! + age * bins
-                            let pastFrame = past.baseAddress! + ((frame - age) % taps) * bins
-                            vDSP_vma(row, 1, pastFrame, 1, sum.baseAddress!, 1, sum.baseAddress!, 1, vDSP_Length(bins))
-                        }
-                    }
-                }
-            }
-
-            fft.forward(microphone, at: frame * hop, window: window, real: &real, imaginary: &imaginary)
-            RealFFT.power(real: real, imaginary: imaginary, into: &micPower)
-            // gain = max(floor, 1 - overestimation · echo / microphone), then down at once and back up
-            // gently: min(gain, 0.6 · previous + 0.4 · gain).
-            vDSP.add(1e-12, micPower, result: &micPower)
-            vDSP.divide(echo, micPower, result: &gain)
-            gain.withUnsafeMutableBufferPointer { g in
-                smoothed.withUnsafeMutableBufferPointer { s in
-                    let n = vDSP_Length(bins)
-                    vDSP_vsmsa(g.baseAddress!, 1, &minusOverestimation, &one, g.baseAddress!, 1, n)
-                    vDSP_vthr(g.baseAddress!, 1, &lowest, g.baseAddress!, 1, n)
-                    vDSP_vsmul(previousGain, 1, &keep, s.baseAddress!, 1, n)
-                    vDSP_vsma(g.baseAddress!, 1, &take, s.baseAddress!, 1, s.baseAddress!, 1, n)
-                    vDSP_vmin(g.baseAddress!, 1, s.baseAddress!, 1, g.baseAddress!, 1, n)
-                }
-            }
-            previousGain = gain
-            real.withUnsafeMutableBufferPointer { re in
-                imaginary.withUnsafeMutableBufferPointer { im in
-                    gain.withUnsafeBufferPointer { g in
-                        re[0] *= g[0]
-                        im[0] *= g[bins - 1]
-                        vDSP_vmul(re.baseAddress! + 1, 1, g.baseAddress! + 1, 1, re.baseAddress! + 1, 1, vDSP_Length(half - 1))
-                        vDSP_vmul(im.baseAddress! + 1, 1, g.baseAddress! + 1, 1, im.baseAddress! + 1, 1, vDSP_Length(half - 1))
-                    }
-                }
-            }
-            fft.inverse(real: real, imaginary: imaginary, into: &frameOut)
-            let start = frame * hop
-            let count = min(frameLength, length - start)
-            guard count > 0 else { continue }
-            frameOut.withUnsafeBufferPointer { values in
-                output.withUnsafeMutableBufferPointer { target in
-                    let destination = target.baseAddress! + start
-                    vDSP_vma(values.baseAddress!, 1, window, 1, destination, 1, destination, 1, vDSP_Length(count))
-                }
-            }
-        }
-        // The first and the last half frame got only one window, the rest after them none: keep them as they were.
-        for index in 0..<min(hop, length) { output[index] = microphone[index] }
-        let covered = frames * hop
-        if covered < length {
-            output.replaceSubrange(covered..<length, with: microphone[covered..<length])
-        }
-        return output
     }
 }
 

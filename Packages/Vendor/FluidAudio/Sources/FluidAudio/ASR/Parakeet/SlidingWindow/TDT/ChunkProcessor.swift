@@ -3,6 +3,8 @@ import Foundation
 struct ChunkProcessor {
     let sampleSource: AudioSampleSource
     let totalSamples: Int
+    /// Windows decoded before, and where those decoded now are kept (see `TranscribedWindows`).
+    var windows: TranscribedWindows?
 
     private let logger = AppLogger(category: "ChunkProcessor")
     typealias TokenWindow = (token: Int, timestamp: Int, confidence: Float, duration: Int)
@@ -191,80 +193,142 @@ struct ChunkProcessor {
         strideSamples: Int,
         canUseWarmupPrefix: Bool
     ) throws -> [ChunkStartDecision] {
-        let frameSamples = ASRConstants.samplesPerEncoderFrame
-        let silenceSearchRadiusFrames = max(1, Int((4.0 * Double(ASRConstants.sampleRate)) / Double(frameSamples)))
-        let valleySearchRadiusFrames = max(1, Int((0.5 * Double(ASRConstants.sampleRate)) / Double(frameSamples)))
-        let halfEnergyWindowSamples = frameSamples
-        let minimumOverlapSamples = frameSamples * 6
-
         var starts = [ChunkStartDecision(start: 0, useWarmupPrefix: false)]
-        var previousStart = 0
         var target = strideSamples
-
         while target < totalSamples {
-            let targetFrame = target / frameSamples
-            let latestCoveredStart = previousStart + chunkSamples - minimumOverlapSamples
-            let targetStart = min(max(targetFrame * frameSamples, previousStart + frameSamples), latestCoveredStart)
-
-            let silenceCandidate = try bestBoundaryCandidate(
-                targetFrame: targetFrame,
-                searchRadiusFrames: silenceSearchRadiusFrames,
-                previousStart: previousStart,
-                latestCoveredStart: latestCoveredStart,
-                halfEnergyWindowSamples: halfEnergyWindowSamples
-            )
-            let foundNearSilence = isNearSilenceBoundary(silenceCandidate)
-
-            var bestStart: Int
-            var useWarmupPrefix = false
-            if foundNearSilence {
-                let shouldWarmup =
-                    canUseWarmupPrefix ? (try shouldUseWarmupPrefix(at: silenceCandidate.start)) : false
-                let compressesSpeechTail: Bool
-                if shouldWarmup && silenceCandidate.start < targetStart {
-                    compressesSpeechTail = try wouldCompressSpeechTail(
-                        candidateStart: silenceCandidate.start,
-                        targetStart: targetStart,
-                        chunkSamples: chunkSamples,
-                        minimumOverlapSamples: minimumOverlapSamples,
-                        medianScore: silenceCandidate.medianScore,
-                        halfEnergyWindowSamples: halfEnergyWindowSamples
-                    )
-                } else {
-                    compressesSpeechTail = false
-                }
-                if compressesSpeechTail {
-                    bestStart = targetStart
-                } else {
-                    bestStart = silenceCandidate.start
-                    useWarmupPrefix = shouldWarmup
-                }
-            } else {
-                let valleyCandidate = try bestBoundaryCandidate(
-                    targetFrame: targetFrame,
-                    searchRadiusFrames: valleySearchRadiusFrames,
-                    previousStart: previousStart,
-                    latestCoveredStart: latestCoveredStart,
-                    halfEnergyWindowSamples: halfEnergyWindowSamples
-                )
-                bestStart = isUsableValleyBoundary(valleyCandidate) ? valleyCandidate.start : targetStart
-            }
-
-            if bestStart <= previousStart {
-                bestStart = min(previousStart + strideSamples, totalSamples)
-            }
-
             starts.append(
-                ChunkStartDecision(
-                    start: bestStart,
-                    useWarmupPrefix: useWarmupPrefix
+                try silenceAlignedStart(
+                    near: target,
+                    previousStart: starts[starts.count - 1].start,
+                    chunkSamples: chunkSamples,
+                    strideSamples: strideSamples,
+                    canUseWarmupPrefix: canUseWarmupPrefix
                 )
             )
-            previousStart = bestStart
             target += strideSamples
         }
 
         return starts
+    }
+
+    /// How far around its target a window's start is looked for.
+    private static let silenceSearchRadiusFrames = max(
+        1, Int((4.0 * Double(ASRConstants.sampleRate)) / Double(ASRConstants.samplesPerEncoderFrame)))
+
+    private func silenceAlignedStart(
+        near target: Int,
+        previousStart: Int,
+        chunkSamples: Int,
+        strideSamples: Int,
+        canUseWarmupPrefix: Bool
+    ) throws -> ChunkStartDecision {
+        let frameSamples = ASRConstants.samplesPerEncoderFrame
+        let valleySearchRadiusFrames = max(1, Int((0.5 * Double(ASRConstants.sampleRate)) / Double(frameSamples)))
+        let halfEnergyWindowSamples = frameSamples
+        let minimumOverlapSamples = frameSamples * 6
+
+        let targetFrame = target / frameSamples
+        let latestCoveredStart = previousStart + chunkSamples - minimumOverlapSamples
+        let targetStart = min(max(targetFrame * frameSamples, previousStart + frameSamples), latestCoveredStart)
+
+        let silenceCandidate = try bestBoundaryCandidate(
+            targetFrame: targetFrame,
+            searchRadiusFrames: Self.silenceSearchRadiusFrames,
+            previousStart: previousStart,
+            latestCoveredStart: latestCoveredStart,
+            halfEnergyWindowSamples: halfEnergyWindowSamples
+        )
+        let foundNearSilence = isNearSilenceBoundary(silenceCandidate)
+
+        var bestStart: Int
+        var useWarmupPrefix = false
+        if foundNearSilence {
+            let shouldWarmup =
+                canUseWarmupPrefix ? (try shouldUseWarmupPrefix(at: silenceCandidate.start)) : false
+            let compressesSpeechTail: Bool
+            if shouldWarmup && silenceCandidate.start < targetStart {
+                compressesSpeechTail = try wouldCompressSpeechTail(
+                    candidateStart: silenceCandidate.start,
+                    targetStart: targetStart,
+                    chunkSamples: chunkSamples,
+                    minimumOverlapSamples: minimumOverlapSamples,
+                    medianScore: silenceCandidate.medianScore,
+                    halfEnergyWindowSamples: halfEnergyWindowSamples
+                )
+            } else {
+                compressesSpeechTail = false
+            }
+            if compressesSpeechTail {
+                bestStart = targetStart
+            } else {
+                bestStart = silenceCandidate.start
+                useWarmupPrefix = shouldWarmup
+            }
+        } else {
+            let valleyCandidate = try bestBoundaryCandidate(
+                targetFrame: targetFrame,
+                searchRadiusFrames: valleySearchRadiusFrames,
+                previousStart: previousStart,
+                latestCoveredStart: latestCoveredStart,
+                halfEnergyWindowSamples: halfEnergyWindowSamples
+            )
+            bestStart = isUsableValleyBoundary(valleyCandidate) ? valleyCandidate.start : targetStart
+        }
+
+        if bestStart <= previousStart {
+            bestStart = min(previousStart + strideSamples, totalSamples)
+        }
+
+        return ChunkStartDecision(start: bestStart, useWarmupPrefix: useWarmupPrefix)
+    }
+
+    /// Decodes the next window of audio that is still growing; false when there isn't enough of it yet. Only for the
+    /// windows of v3 models without mel context, whose starts depend on nothing but the audio around them.
+    func processNextWindow(using manager: AsrManager, language: Language?) async throws -> Bool {
+        let melChunkContext = await manager.melChunkContext
+        let modelVersion = await manager.modelVersion
+        let layout = chunkLayout(melChunkContext: melChunkContext, modelVersion: modelVersion)
+        guard let windows, !melChunkContext, modelVersion?.isV3Family == true, layout.warmupPrefixSamples == 0,
+            await !manager.dualDecodeArbitration
+        else { return false }
+
+        let next = windows.next
+        let start: Int
+        if let planned = next.start {
+            start = planned
+        } else {
+            let target = next.index * layout.strideSamples
+            let frameSamples = ASRConstants.samplesPerEncoderFrame
+            // Everything the search for the start looks at, as it would in a longer recording.
+            guard (target / frameSamples + Self.silenceSearchRadiusFrames + 1) * frameSamples < totalSamples else {
+                return false
+            }
+            start = try silenceAlignedStart(
+                near: target,
+                previousStart: next.previousStart,
+                chunkSamples: layout.chunkSamples,
+                strideSamples: layout.strideSamples,
+                canUseWarmupPrefix: false
+            ).start
+            windows.plan(start: start)
+        }
+        // The last window of a recording is decoded differently; this one isn't if there is more after it.
+        guard start + layout.chunkSamples < totalSamples else { return false }
+        let key = TranscribedWindows.Key(
+            start: start, length: layout.chunkSamples, firstFrame: start / ASRConstants.samplesPerEncoderFrame,
+            context: 0, emitAfter: nil)
+        if windows.tokens(for: key) == nil {
+            let samples = try readSamples(offset: start, count: layout.chunkSamples)
+            var decoderState = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
+            decoderState.reset()
+            let decoded = try await Self.transcribeChunk(
+                samples: samples, contextSamples: 0, chunkStart: start, isLastChunk: false, using: manager,
+                decoderState: &decoderState, maxModelSamples: maxModelSamples, language: language)
+            windows.keep(
+                try Self.tokenWindows(decoded.tokens, decoded.timestamps, decoded.confidences, decoded.durations), for: key)
+        }
+        windows.finishNext()
+        return true
     }
 
     private func bestBoundaryCandidate(
@@ -442,9 +506,10 @@ struct ChunkProcessor {
     #endif
 
     /// Initialize with a streaming audio sample source for memory-efficient processing.
-    init(sampleSource: AudioSampleSource) {
+    init(sampleSource: AudioSampleSource, windows: TranscribedWindows? = nil) {
         self.sampleSource = sampleSource
         self.totalSamples = sampleSource.sampleCount
+        self.windows = windows
     }
 
     /// Convenience initializer for in-memory audio samples.
@@ -560,9 +625,28 @@ struct ChunkProcessor {
                 let contextSamples = warmupSamples > 0 ? 0 : (chunkIndex > 0 ? melContextSamples : 0)
                 let contextStart = chunkStart - max(warmupSamples, contextSamples)
                 let chunkLengthWithContext = audioEnd - contextStart
-                let chunkSamplesArray = try readSamples(offset: contextStart, count: chunkLengthWithContext)
                 let emitTokensAfterFrame =
                     warmupSamples > 0 ? chunkStart / ASRConstants.samplesPerEncoderFrame : nil
+                let chunkStartOffset = warmupSamples > 0 ? contextStart : chunkStart
+                let key = TranscribedWindows.Key(
+                    start: contextStart, length: chunkLengthWithContext,
+                    firstFrame: chunkStartOffset / ASRConstants.samplesPerEncoderFrame,
+                    context: contextSamples, emitAfter: emitTokensAfterFrame)
+
+                if !isLastChunk, let known = windows?.tokens(for: key) {
+                    chunkOutputs.append(known)
+                    chunkIndex += 1
+                    if chunkIndex < chunkStarts.count {
+                        chunkDecision = chunkStarts[chunkIndex]
+                        chunkStart = chunkDecision.start
+                    } else {
+                        chunkStart += strideSamples
+                        chunkDecision = ChunkStartDecision(start: chunkStart, useWarmupPrefix: false)
+                    }
+                    continue
+                }
+
+                let chunkSamplesArray = try readSamples(offset: contextStart, count: chunkLengthWithContext)
 
                 if availableWorkers.isEmpty {
                     try await collectNextResult(&group)
@@ -574,7 +658,6 @@ struct ChunkProcessor {
                 let workerIndex = availableWorkers.removeFirst()
                 let worker = workers[workerIndex]
                 let index = chunkIndex
-                let chunkStartOffset = warmupSamples > 0 ? contextStart : chunkStart
                 chunkOutputs.append(nil)
 
                 group.addTask {
@@ -596,22 +679,9 @@ struct ChunkProcessor {
                             initialTimeIndexOverride: emitTokensAfterFrame == nil ? nil : 0
                         )
 
-                    guard
-                        windowTokens.count == windowTimestamps.count
-                            && windowTokens.count == windowConfidences.count
-                    else {
-                        throw ASRError.processingFailed("Token, timestamp, and confidence arrays are misaligned")
-                    }
-
-                    let durations =
-                        windowDurations.count == windowTokens.count
-                        ? windowDurations : Array(repeating: 0, count: windowTokens.count)
-
-                    let windowData: [TokenWindow] = zip(
-                        zip(zip(windowTokens, windowTimestamps), windowConfidences), durations
-                    ).map {
-                        (token: $0.0.0.0, timestamp: $0.0.0.1, confidence: $0.0.1, duration: $0.1)
-                    }
+                    let windowData = try Self.tokenWindows(
+                        windowTokens, windowTimestamps, windowConfidences, windowDurations)
+                    if !isLastChunk { windows?.keep(windowData, for: key) }
 
                     return TaskResult(index: index, tokens: windowData, workerIndex: workerIndex)
                 }
@@ -725,6 +795,18 @@ struct ChunkProcessor {
             audioSampleCount: totalSamples,
             processingTime: Date().timeIntervalSince(startTime)
         )
+    }
+
+    private static func tokenWindows(
+        _ tokens: [Int], _ timestamps: [Int], _ confidences: [Float], _ durations: [Int]
+    ) throws -> [TokenWindow] {
+        guard tokens.count == timestamps.count, tokens.count == confidences.count else {
+            throw ASRError.processingFailed("Token, timestamp, and confidence arrays are misaligned")
+        }
+        let durations = durations.count == tokens.count ? durations : Array(repeating: 0, count: tokens.count)
+        return tokens.indices.map {
+            (token: tokens[$0], timestamp: timestamps[$0], confidence: confidences[$0], duration: durations[$0])
+        }
     }
 
     private func makeWorkerPool(using manager: AsrManager, count: Int) async -> [AsrManager]? {
@@ -1455,33 +1537,39 @@ struct ChunkProcessor {
                     let windowEnd = min(windowStart + windowSamples, totalSamples)
                     guard windowEnd > windowStart else { continue }
 
-                    var decoderState = TdtDecoderState.make(decoderLayers: decoderLayers)
-                    decoderState.reset()
-                    let windowAudio = try readSamples(offset: windowStart, count: windowEnd - windowStart)
-                    let (windowTokens, windowTimestamps, windowConfidences, windowDurations) =
-                        try await Self.transcribeChunk(
-                            samples: windowAudio,
+                    let isLastChunk = windowEnd >= totalSamples
+                    let key = TranscribedWindows.Key(
+                        start: windowStart, length: windowEnd - windowStart, firstFrame: windowStart / frameSamples,
+                        context: 0, emitAfter: nil)
+                    let window: [TokenWindow]
+                    if !isLastChunk, let known = windows?.tokens(for: key) {
+                        window = known
+                    } else {
+                        var decoderState = TdtDecoderState.make(decoderLayers: decoderLayers)
+                        decoderState.reset()
+                        let decoded = try await Self.transcribeChunk(
+                            samples: try readSamples(offset: windowStart, count: windowEnd - windowStart),
                             contextSamples: 0,
                             chunkStart: windowStart,
-                            isLastChunk: windowEnd >= totalSamples,
+                            isLastChunk: isLastChunk,
                             using: manager,
                             decoderState: &decoderState,
                             maxModelSamples: maxModelSamples,
                             language: language
                         )
-
-                    guard windowTokens.count == windowTimestamps.count,
-                        windowTokens.count == windowConfidences.count
-                    else { continue }
-                    let durations =
-                        windowDurations.count == windowTokens.count
-                        ? windowDurations : Array(repeating: 0, count: windowTokens.count)
+                        guard
+                            let tokens = try? Self.tokenWindows(
+                                decoded.tokens, decoded.timestamps, decoded.confidences, decoded.durations)
+                        else { continue }
+                        window = tokens
+                        if !isLastChunk { windows?.keep(window, for: key) }
+                    }
 
                     let candidate = Self.spliceCandidate(
-                        windowTokens: windowTokens,
-                        windowTimestamps: windowTimestamps,
-                        windowConfidences: windowConfidences,
-                        windowDurations: durations,
+                        windowTokens: window.map(\.token),
+                        windowTimestamps: window.map(\.timestamp),
+                        windowConfidences: window.map(\.confidence),
+                        windowDurations: window.map(\.duration),
                         gapStartFrame: gapStartFrame,
                         gapEndFrame: gapEndFrame,
                         leadNeighbor: Self.wordNeighbor(in: working, from: index, step: -1, vocabulary: vocabulary),
