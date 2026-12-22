@@ -1,8 +1,9 @@
 #if os(macOS)
 import SwiftUI
 
-/// The menu bar icon: a waveform; while recording a red dot with the running time, or a warning sign while no sound
-/// comes in. It is the only thing on screen that says a recording runs, so a problem shows here too.
+/// The menu bar icon: a waveform; while recording a small red dot and the running time, as at the left of the
+/// recording's bar, or a warning sign while no sound comes in. It is the only thing on screen that says a recording
+/// runs, so a problem shows here too.
 public struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
 
@@ -15,16 +16,23 @@ public struct MenuBarLabel: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.black, Theme.warning)
+                } else if session.state == .paused {
+                    Image(systemName: "pause.fill").imageScale(.small)
                 } else {
-                    Image(systemName: session.state == .paused ? "pause.circle.fill" : "record.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Theme.recording)
+                    Image(nsImage: Self.dot).accessibilityLabel("Aufnahme läuft")
                 }
                 RecordingTime(session: session).monospacedDigit()
             }
         } else {
             Image(systemName: "waveform")
         }
+    }
+
+    /// The menu bar shows only images and text, no shapes, so the dot is an image, with a little room before the time.
+    private static let dot = NSImage(size: NSSize(width: 10, height: 8), flipped: false) { _ in
+        NSColor(Theme.recording).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: 8, height: 8)).fill()
+        return true
     }
 }
 
@@ -37,9 +45,8 @@ extension RecordingSession {
     }
 }
 
-/// What opens from the menu bar. On top the recording, with the time, the sound, the last words and big buttons for
-/// pause, stop and a marker; without one a button that starts it. Below that the last meetings and the way into the
-/// app, as rows like the system's menus have.
+/// What opens from the menu bar: the running recording and nothing else, or without one a button that starts it, over
+/// the last meetings and the way into the app, as rows like the system's menus have.
 public struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -48,20 +55,23 @@ public struct MenuBarContent: View {
     public init() {}
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Group {
             if let session = model.recording {
                 MenuBarRecorder(session: session) { dismiss() }
-                    .padding(.horizontal, 9)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
-                separator
-                MenuRow(title: String(localized: "Live-Transkript"), symbol: "text.quote", shortcut: "⌘L") {
-                    model.request(.live)
-                    dismiss()
-                }
             } else {
-                start
+                menu
             }
+        }
+        .padding(5)
+        .frame(width: 300)
+        .font(.ui)
+        .foregroundStyle(Theme.text)
+        .tint(Theme.accent)
+    }
+
+    private var menu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            start
             separator
             recent
             separator
@@ -76,11 +86,6 @@ public struct MenuBarContent: View {
             }
             MenuRow(title: String(localized: "Transcripts beenden"), shortcut: "⌘Q") { NSApp.terminate(nil) }
         }
-        .padding(5)
-        .frame(width: 300)
-        .font(.ui)
-        .foregroundStyle(Theme.text)
-        .tint(Theme.accent)
     }
 
     private var separator: some View {
@@ -107,7 +112,7 @@ public struct MenuBarContent: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(MenuBarButtonStyle(fill: Theme.recordingFill, foreground: .white))
+            .buttonStyle(MenuBarButtonStyle())
             .help("Aufnahme starten (⌘R)")
         }
         .padding(.horizontal, 9)
@@ -158,159 +163,87 @@ public struct MenuBarContent: View {
     }
 }
 
-/// The running recording at the top of the menu. Its parts keep their size whatever happens, so the menu doesn't
-/// change size while it is open: only the time, the sound and the words in it change.
+/// The running recording: its title, which leads to the live transcript, over the same controls as in the app's bar.
+/// A problem with the sound takes the title's place, so the menu keeps its size while it is open.
 private struct MenuBarRecorder: View {
     @Environment(AppModel.self) private var model
     let session: RecordingSession
     var close: () -> Void
-    /// Set for a moment after a marker was set, so the click shows it worked.
-    @State private var markedAt: Date?
 
     var body: some View {
-        let paused = session.state == .paused
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    if paused {
-                        Image(systemName: "pause.fill").font(.system(size: 8, weight: .black))
-                    } else {
-                        RecordingDot(size: 7)
-                    }
-                    Text(([paused ? String(localized: "Pausiert", comment: "the recording is paused") : String(localized: "Aufnahme läuft")] + [session.source].compactMap { $0 }).joined(separator: " · "))
-                        .lineLimit(1)
+        VStack(spacing: 2) {
+            Group {
+                if let problem = session.soundProblem {
+                    warning(problem.text, pane: problem.pane)
+                } else {
+                    title
                 }
-                .font(.tinySemibold)
-                .foregroundStyle(paused ? Theme.textSecondary : Theme.recording)
-                Text(session.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(2)
             }
-            HStack(alignment: .center, spacing: 12) {
-                RecordingTime(session: session)
-                    .font(.system(size: 28, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(paused ? Theme.textSecondary : Theme.text)
-                Spacer(minLength: 0)
-                LevelWaveform(level: { session.waveformLevel() }, height: 26, running: !paused)
-                    .frame(width: 118)
-            }
-            news
-                .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .topLeading)
-            controls(paused: paused)
+            .frame(height: 32)
+            RecordingControls(session: session, isOpen: true, open: {}, stopped: close)
+                // Three round buttons: the menu is too narrow for the word beside the stop button.
+                .environment(\.compactLayout, true)
+                .padding(.leading, 1)
+                .padding(.trailing, 4)
+                .frame(height: 44)
         }
     }
 
-    /// What there is to know right now: a problem with the sound and how to fix it, the marker just set, or the last
-    /// words heard, without a name (who is talking is settled after the meeting).
-    @ViewBuilder
-    private var news: some View {
-        if let problem = session.soundProblem {
+    private var title: some View {
+        Button {
+            model.request(.live)
+            close()
+        } label: {
             HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
-                Text(problem.text).font(.small).foregroundStyle(Theme.text).lineLimit(2)
-                Spacer(minLength: 4)
-                Button(String(localized: "Beheben …", comment: "menu bar: opens the system settings that fix the sound (privacy, or the sound input)")) {
-                    model.openPrivacySettings(problem.pane)
-                    close()
-                }
-                .buttonStyle(SecondaryButtonStyle())
+                Text(session.title).font(.uiSemibold).lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.textTertiary)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 9)
             .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.warning.opacity(0.14)))
-        } else if markedAt != nil {
-            Label(String(localized: "Markierung gesetzt", comment: "menu bar: shown for a moment after the marker button was clicked"), systemImage: "bookmark.fill")
-                .font(.smallMedium)
-                .foregroundStyle(Theme.accent)
-                .transition(.opacity)
-        } else if let line = session.partials.values.max(by: { $0.start < $1.start }) ?? session.lines.last {
-            Text(Self.ending(of: line.text))
-                .font(.small)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(2)
-                .truncationMode(.head)
-        } else {
-            Text(model.engineState == .ready ? "Warte auf Sprache …" : "Spracherkennung wird geladen …")
-                .font(.small)
-                .foregroundStyle(Theme.textTertiary)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PlainPressStyle())
+        .hoverFill(radius: 8, fill: Theme.text.opacity(0.08))
+        .help("Live-Transkript")
+        .accessibilityHint(Text("Zeigt das Live-Transkript"))
     }
 
-    /// The end of a line, as much as two lines hold: the newest words matter, not how the sentence began. Text cut at
-    /// the head keeps only the start of a text over more than one line.
-    static func ending(of text: String) -> String {
-        guard text.count > 80 else { return text }
-        let tail = text.suffix(80)
-        let start = tail.firstIndex(of: " ").map { tail.index(after: $0) } ?? tail.startIndex
-        return "… " + tail[start...]
-    }
-
-    /// Pause, stop and a marker, as in the recording's bar: stop in the middle and the widest, since it is what's wanted
-    /// most and can't be missed.
-    private func controls(paused: Bool) -> some View {
+    private func warning(_ text: String, pane: String) -> some View {
         HStack(spacing: 8) {
-            Button {
-                model.togglePause()
-            } label: {
-                Image(systemName: paused ? "play.fill" : "pause.fill")
-            }
-            .buttonStyle(MenuBarButtonStyle(round: true))
-            .help(paused ? "Fortsetzen (⇧⌘P)" : "Pausieren (⇧⌘P)")
-            .accessibilityLabel(paused ? "Fortsetzen" : "Pausieren")
-            Button {
-                Task { await model.stopRecording() }
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+            Text(text).font(.small).lineLimit(2).minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            Button(String(localized: "Beheben …", comment: "menu bar: opens the system settings that fix the sound (privacy, or the sound input)")) {
+                model.openPrivacySettings(pane)
                 close()
-            } label: {
-                HStack(spacing: 7) {
-                    RoundedRectangle(cornerRadius: 2.5).fill(.white).frame(width: 9, height: 9)
-                    Text("Aufnahme beenden").lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(MenuBarButtonStyle(fill: Theme.recordingFill, foreground: .white))
-            .help("Aufnahme beenden (⌘R)")
-            Button {
-                session.addMarker("")
-                let now = Date()
-                withAnimation(Theme.quick) { markedAt = now }
-                Task {
-                    try? await Task.sleep(for: .seconds(1.6))
-                    if markedAt == now { withAnimation(Theme.quick) { markedAt = nil } }
-                }
-            } label: {
-                Image(systemName: markedAt == nil ? "bookmark" : "bookmark.fill")
-                    .foregroundStyle(markedAt == nil ? Theme.text : Theme.accent)
-            }
-            .buttonStyle(MenuBarButtonStyle(round: true))
-            .help("Markierung setzen (⇧⌘M)")
-            .accessibilityLabel("Markierung setzen")
+            .buttonStyle(SecondaryButtonStyle())
+            .fixedSize()
         }
+        .padding(.leading, 9)
+        .padding(.trailing, 4)
     }
 }
 
-/// The menu's big buttons: a capsule, or a circle for an icon alone, a little lighter under the pointer.
+/// The menu's big button, a red capsule, a little darker under the pointer.
 private struct MenuBarButtonStyle: ButtonStyle {
-    var fill = Theme.text.opacity(0.08)
-    var foreground = Theme.text
-    var round = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Styled(configuration: configuration, style: self)
+        Styled(configuration: configuration)
     }
 
     private struct Styled: View {
         let configuration: Configuration
-        let style: MenuBarButtonStyle
         @State private var hovering = false
 
         var body: some View {
             configuration.label
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(style.foreground)
-                .padding(.horizontal, style.round ? 0 : 12)
-                .frame(minWidth: 32, minHeight: 32)
-                .background(Capsule().fill(style.fill))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Capsule().fill(Theme.recordingFill))
                 .overlay(Capsule().fill(Theme.text.opacity(hovering ? 0.06 : 0)))
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .contentShape(Capsule())

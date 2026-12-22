@@ -474,6 +474,8 @@ struct RecordingControls: View {
     var isTight = false
     /// What a click beside the buttons does.
     var open: () -> Void
+    /// Called once the stop button was clicked: the Mac's menu closes then.
+    var stopped: () -> Void = {}
     @State private var marked = 0
 
     var body: some View {
@@ -560,6 +562,7 @@ struct RecordingControls: View {
     private var stop: some View {
         Button {
             Task { await model.stopRecording() }
+            stopped()
         } label: {
             HStack(spacing: 7) {
                 RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(.white).frame(width: 11, height: 11)

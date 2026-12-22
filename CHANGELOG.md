@@ -69,6 +69,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The menu bar is quieter while you record.** A small red dot and the time, instead of a large record symbol. Its
+  menu shows only the recording, with the same controls as the bar at the bottom of the window: the time, the sound,
+  pause, marker and stop. A click on the meeting's title opens the live transcript. The last words, the last meetings
+  and the way to the settings are gone from it until the recording ends.
 - **A meeting is finished seconds after it ends.** The careful pass over the recording now runs along while you are
   still recording, so only a short rest is left: 5 seconds instead of 43 after an hour on an M4 Pro. The transcript and
   the voices are the same as when the pass starts at the end; what was worked out ahead is only used where the sound
