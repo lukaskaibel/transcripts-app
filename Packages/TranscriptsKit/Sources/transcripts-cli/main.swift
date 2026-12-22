@@ -7,9 +7,11 @@ import TranscriptsKit
 //   transcripts-cli transcribe <file>
 //   transcripts-cli diarize <file>
 //   transcripts-cli live <file> [--channel system|microphone]
-//   transcripts-cli record --mic <file> --system <file> [--speed 4] [--root <dir> --meeting <id>] [--no-ahead]
+//   transcripts-cli record --mic <file> --system <file> [--speed 4] [--root <dir> --meeting <id>] [--no-ahead] [--live-only]
+//                          (--live-only: without the pass afterwards, but with how long the call stood there twice)
 //   transcripts-cli ahead --mic <file> [--system <file>] [--cuts 600,300]
 //                          (a whole recording, played from files; with --meeting, more of a meeting recorded before)
+//   transcripts-cli echo --mic <file> --system <file> --out <file.caf> [--live]   (the microphone without the call's echo)
 //   transcripts-cli process [--mic <file>] [--system <file>] [--import <file>] [--root <dir>] [--attendees "A, B"] [--title T]
 //   transcripts-cli process --root <dir> --meeting <id>   (a meeting of a copy of the app's folder, processed again)
 //   transcripts-cli confirm --root <dir> --meeting <id> --assign "S1=Anna Berger, S2=Thomas Klein"
@@ -304,6 +306,25 @@ case "record":
     // --no-ahead: the pass afterwards does it all.
     if args["no-ahead"] != nil { session.follower?.stop() }
     print("Recording \(String(format: "%.1f", length)) s at \(speed)× …\(previous == nil ? "" : String(format: " after %.1f s recorded before", session.offset))")
+    // How long the user's side showed what the call was saying (its echo out of the speakers), in seconds of the recording.
+    let echoes = Task { @MainActor in
+        var shown = 0.0, twice = 0.0, last = Date(), text = ""
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(20))
+            let passed = Date().timeIntervalSince(last) * speed
+            last = Date()
+            guard let mine = session.partials[.microphone] else { continue }
+            shown += passed
+            let theirs = session.lines.filter { $0.channel == .system && $0.end > mine.start - 1.5 }.map(\.text) + [session.partials[.system]?.text ?? ""]
+            let isTwice = LiveLineCheck.repeats(mine.text, of: theirs)
+            if isTwice { twice += passed }
+            if mine.text != text {
+                text = mine.text
+                if args["live-only"] != nil { print(String(format: "  spoken [%6.2f] %@%@", mine.start, isTwice ? "TWICE " : "", text)) }
+            }
+        }
+        return (shown: shown, twice: twice)
+    }
     // How long after they were said the live lines appear, in seconds of the recording.
     let delays = Task { @MainActor in
         var seen = Set(session.lines.map(\.id))
@@ -329,6 +350,9 @@ case "record":
     await session.stop()
     let lines = session.lines
     let voices = session.voices
+    echoes.cancel()
+    let echo = await echoes.value
+    print(String(format: "Of the user's lines while being spoken, %.1f s on screen, %.1f s said what the call said", echo.shown, echo.twice))
     print("Stopped after \(seconds(since: started)); live lines: \(lines.count), voices: \(voices.count)")
     print("Microphone problem: \(session.microphoneProblem.map { "\($0)" } ?? "none"), call audio blocked: \(session.systemAudioSeemsBlocked)")
     for line in lines {
@@ -337,6 +361,7 @@ case "record":
     for voice in voices.values.sorted(by: { $0.key < $1.key }) {
         print("  live voice \(voice.key): \(voice.name ?? voice.label)\(voice.suggestedName.map { " (vielleicht \($0))" } ?? ""), \(Int(voice.speech)) s")
     }
+    if args["live-only"] != nil { exit(0) }
     let processor = MeetingProcessor(database: database, engine: engine)
     let stopped = Date()
     let prepared = args["no-ahead"] == nil ? await session.follower?.finish() : nil
@@ -364,6 +389,18 @@ case "record":
     guard let again = try database.detail(of: meeting.id) else { fail("no detail") }
     let same = again.segments.map(\.text) == detail.segments.map(\.text)
     print("Processed again from the compressed files: \(again.segments.count) lines, \(again.speakers.count) voices, same text: \(same)")
+
+case "echo":
+    // echo --mic <file> --system <file> --out <file> [--live]: the microphone without the call's echo, as the pass hears
+    // it, or with --live as the live transcript does.
+    guard let mic = args["mic"], let system = args["system"], let out = args["out"] else { fail("echo --mic <file> --system <file> --out <file>") }
+    let microphone = try SpeechAudio.load(URL(fileURLWithPath: mic)), call = try SpeechAudio.load(URL(fileURLWithPath: system))
+    let start = Date()
+    let cleaned = args["live"] != nil ? EchoSuppressor.cleanLive(microphone: microphone, call: call) : EchoSuppressor.clean(microphone: microphone, reference: call) ?? microphone
+    print("Cleaned \(String(format: "%.1f", SpeechAudio.seconds(cleaned.count))) s in \(seconds(since: start))")
+    let writer = try AudioFileWriter(url: URL(fileURLWithPath: out), encoding: .float)
+    try writer.write(cleaned)
+    writer.close()
 
 case "ahead":
     // ahead --mic <file> [--system <file>] [--cuts 600,300]: whether the pass gives the same with what was worked out

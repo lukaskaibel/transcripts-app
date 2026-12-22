@@ -403,6 +403,10 @@ extension AppDatabase {
         }
     }
 
+    public func deleteSegment(_ id: Int64) throws {
+        _ = try writer.write { db in try Segment.deleteOne(db, key: id) }
+    }
+
     public func appendSegment(_ segment: Segment) throws -> Segment {
         try writer.write { db in
             var segment = segment

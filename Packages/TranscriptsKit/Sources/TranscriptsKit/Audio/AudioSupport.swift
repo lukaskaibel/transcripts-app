@@ -348,11 +348,13 @@ public final class FileAudioSource: AudioSource, @unchecked Sendable {
         let chunk = SpeechAudio.samples(0.1)
         task = Task.detached { [weak self, samples, speed] in
             var offset = 0
+            // By the clock, not by naps: those are always a little too long, and two files would drift apart.
+            let clock = ContinuousClock(), started = clock.now
             while offset < samples.count, !Task.isCancelled {
                 let end = min(offset + chunk, samples.count)
                 self?.onSamples?(Array(samples[offset..<end]))
                 offset = end
-                try? await Task.sleep(for: .seconds(0.1 / speed))
+                try? await clock.sleep(until: started + .seconds(SpeechAudio.seconds(offset) / speed))
             }
             self?.onFinished?()
         }

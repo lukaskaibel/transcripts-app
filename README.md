@@ -160,8 +160,9 @@ Summaries use Anthropic, OpenAI or Google (Ollama runs on the Mac only).
 - **Records the call and you separately.** Your microphone and everything the Mac plays (Zoom, Teams, Meet in the
   browser, …) are two tracks, taken with a Core Audio process tap. No virtual audio driver, and the app knows for
   certain which lines are yours.
-- **Works with speakers, not just headphones.** After a meeting the call's echo is taken out of your microphone
-  track, predicted from the call track itself, so playback has every voice once and your own lines stay complete.
+- **Works with speakers, not just headphones.** The call's echo is taken out of your microphone track, predicted from
+  the call track itself: live, so the transcript shows every sentence once, and again with more care after the meeting,
+  so playback has every voice once and your own lines stay complete.
 - **Transcribes on the Mac.** NVIDIA's Parakeet model runs on the Neural Engine through
   [FluidAudio](https://github.com/FluidInference/FluidAudio): a live transcript while you talk, and a second, careful
   pass that is done seconds after the meeting ends. 25 European languages, also mixed in one meeting.
@@ -190,9 +191,9 @@ Summaries use Anthropic, OpenAI or Google (Ollama runs on the Mac only).
 ## How the names come about
 
 1. **Two tracks.** Everything on the microphone track is you; the call track holds everyone else. With speakers
-   instead of headphones the call comes back into the microphone; after the meeting that echo is taken out of your
-   track, predicted from the call track itself (delay, room and level per frequency band). Echoes that still made it
-   into the transcript are dropped.
+   instead of headphones the call comes back into the microphone; that echo is taken out of your track, live and once
+   more after the meeting, predicted from the call track itself (delay, room and level per frequency band). Echoes that
+   still made it into the transcript are dropped.
 2. **Separating voices.** The diarizer (pyannote community-1 with VBx clustering) splits the call track into voices.
    Its turns are then checked against the voices the app already knows, line by line: a voice that turns out to be two
    known people is split, and someone who introduces themselves by another name is someone else, however alike they
