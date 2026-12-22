@@ -102,9 +102,10 @@ around them, played one after another like lyrics, and the names to give them to
 
 ### While you record
 
-The menu bar shows the time, or a warning when no sound comes in. Its menu has the time, the sound coming in and the
-last words heard, with big buttons to pause, stop and set a marker; nothing floats over your call. Nobody is named
-while you record: who is talking is settled after the meeting, from the whole recording.
+The menu bar shows a small red dot and the time, or a warning when no sound comes in. A click on it opens the recording
+and nothing else: the meeting's title, which leads to the live transcript, the time, the sound coming in, and buttons to
+pause, set a marker and stop; nothing floats over your call. Nobody is named while you record: who is talking is settled
+after the meeting, from the whole recording.
 
 In the window the recording waits in a bar at the bottom, like the song in Music, whatever page you are on. A click
 slides the live transcript up over the window: large words that fade in as they are spoken, your own lines marked. *So

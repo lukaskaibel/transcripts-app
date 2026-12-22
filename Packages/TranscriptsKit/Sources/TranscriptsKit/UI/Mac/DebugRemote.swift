@@ -131,6 +131,8 @@ final class DebugRemote {
             if bits.count == 2 { mainWindow?.setContentSize(NSSize(width: bits[0], height: bits[1])) }
         case "micproblem":
             model.recording?.showMicrophoneProblem(argument == "silent" ? .silent : (argument == "nosignal" ? .noSignal : nil))
+        case "pause":
+            model.togglePause()
         case "stoplive":
             model.stopDemoRecording()
         case "menubar":
