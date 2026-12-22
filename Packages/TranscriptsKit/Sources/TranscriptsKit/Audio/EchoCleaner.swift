@@ -17,7 +17,6 @@ final class EchoCleaner {
     private typealias Bands = EchoSuppressor.Bands
     private static let hop = EchoSuppressor.hop
     private static let frameLength = EchoSuppressor.frameLength
-    private static let taps = EchoSuppressor.taps
 
     /// Whether any section had an echo worth taking out.
     private(set) var foundEcho = false
@@ -30,13 +29,7 @@ final class EchoCleaner {
     private var microphoneBands: [Float] = []
     private var alignedBands: [Float] = []
 
-    // What carries over from frame to frame.
-    private var history = [Float](repeating: 0, count: EchoSuppressor.taps * EchoSuppressor.Bands.bins)
-    private var previousGain = [Float](repeating: 1, count: EchoSuppressor.Bands.bins)
-    /// The last frame's second half, still missing the next frame's first.
-    private var overlap = [Float](repeating: 0, count: EchoSuppressor.hop)
-    private var lastFrameWasCleaned = false
-
+    private let filter = EchoFilter()
     private let fft = RealFFT(count: EchoSuppressor.frameLength)
     private let delayFFT = RealFFT(count: 1 << 16)
 
@@ -144,105 +137,12 @@ final class EchoCleaner {
         if model != nil { foundEcho = true }
 
         // Then the echo comes out.
-        let bins = Bands.bins
-        let half = Self.frameLength / 2
-        let n = vDSP_Length(bins)
-        // Coefficients per tap and bin.
-        var perBin = [Float](repeating: 0, count: model == nil ? 0 : Self.taps * bins)
-        if let model {
-            for tap in 0..<Self.taps {
-                for bin in 0..<bins { perBin[tap * bins + bin] = model.coefficients[tap * bands + Bands.ofBin[bin]] }
-            }
-        }
-        var real = [Float](repeating: 0, count: half)
-        var imaginary = [Float](repeating: 0, count: half)
-        var micPower = [Float](repeating: 0, count: bins)
-        var echo = [Float](repeating: 0, count: bins)
-        var gain = [Float](repeating: 0, count: bins)
-        var smoothed = [Float](repeating: 0, count: bins)
-        var frameOut = [Float](repeating: 0, count: Self.frameLength)
-        var block = [Float](repeating: 0, count: Self.hop)
-        var one: Float = 1
-        var minusOverestimation = -EchoSuppressor.overestimation
-        var lowest = EchoSuppressor.floor
-        var keep: Float = 0.6
-        var take: Float = 0.4
+        filter.model = model
         output.reserveCapacity(output.count + frames.count * Self.hop)
-
         for frame in frames {
-            // The aligned call of the last `taps` frames, newest at `frame % taps`.
-            arriving(at: frame, into: &history, at: (frame % Self.taps) * bins)
-            let start = frame * Self.hop - base
-            guard model != nil else {
-                // Nothing to take out: the microphone as it is, but for the end of a frame that was cleaned.
-                if lastFrameWasCleaned {
-                    for index in 0..<Self.hop { block[index] = overlap[index] + microphone[start + index] * Bands.window[index] * Bands.window[index] }
-                    output += block
-                } else {
-                    output += microphone[start..<start + Self.hop]
-                }
-                lastFrameWasCleaned = false
-                previousGain = [Float](repeating: 1, count: bins)
-                continue
+            filter.clean(microphone, at: frame * Self.hop - base, frame: frame, into: &output) { history, offset in
+                arriving(at: frame, into: &history, at: offset)
             }
-
-            // Predicted echo: the call of the last frames through the room.
-            vDSP.fill(&echo, with: 0)
-            perBin.withUnsafeBufferPointer { coefficients in
-                history.withUnsafeBufferPointer { past in
-                    echo.withUnsafeMutableBufferPointer { sum in
-                        for age in 0..<min(Self.taps, frame + 1) {
-                            let row = coefficients.baseAddress! + age * bins
-                            let pastFrame = past.baseAddress! + ((frame - age) % Self.taps) * bins
-                            vDSP_vma(row, 1, pastFrame, 1, sum.baseAddress!, 1, sum.baseAddress!, 1, n)
-                        }
-                    }
-                }
-            }
-
-            fft.forward(microphone, at: start, window: Bands.window, real: &real, imaginary: &imaginary)
-            RealFFT.power(real: real, imaginary: imaginary, into: &micPower)
-            // gain = max(floor, 1 - overestimation · echo / microphone), then down at once and back up
-            // gently: min(gain, 0.6 · previous + 0.4 · gain).
-            vDSP.add(1e-12, micPower, result: &micPower)
-            vDSP.divide(echo, micPower, result: &gain)
-            gain.withUnsafeMutableBufferPointer { g in
-                smoothed.withUnsafeMutableBufferPointer { s in
-                    vDSP_vsmsa(g.baseAddress!, 1, &minusOverestimation, &one, g.baseAddress!, 1, n)
-                    vDSP_vthr(g.baseAddress!, 1, &lowest, g.baseAddress!, 1, n)
-                    vDSP_vsmul(previousGain, 1, &keep, s.baseAddress!, 1, n)
-                    vDSP_vsma(g.baseAddress!, 1, &take, s.baseAddress!, 1, s.baseAddress!, 1, n)
-                    vDSP_vmin(g.baseAddress!, 1, s.baseAddress!, 1, g.baseAddress!, 1, n)
-                }
-            }
-            previousGain = gain
-            real.withUnsafeMutableBufferPointer { re in
-                imaginary.withUnsafeMutableBufferPointer { im in
-                    gain.withUnsafeBufferPointer { g in
-                        re[0] *= g[0]
-                        im[0] *= g[bins - 1]
-                        vDSP_vmul(re.baseAddress! + 1, 1, g.baseAddress! + 1, 1, re.baseAddress! + 1, 1, vDSP_Length(half - 1))
-                        vDSP_vmul(im.baseAddress! + 1, 1, g.baseAddress! + 1, 1, im.baseAddress! + 1, 1, vDSP_Length(half - 1))
-                    }
-                }
-            }
-            fft.inverse(real: real, imaginary: imaginary, into: &frameOut)
-            vDSP.multiply(frameOut, Bands.window, result: &frameOut)
-            if frame == 0 {
-                // The first half frame gets only one window: as it was.
-                output += microphone[start..<start + Self.hop]
-            } else {
-                if !lastFrameWasCleaned {
-                    for index in 0..<Self.hop {
-                        let window = Bands.window[Self.hop + index]
-                        overlap[index] = microphone[start + index] * window * window
-                    }
-                }
-                vDSP.add(frameOut[0..<Self.hop], overlap, result: &block)
-                output += block
-            }
-            overlap.replaceSubrange(0..<Self.hop, with: frameOut[Self.hop...])
-            lastFrameWasCleaned = true
         }
         cleaned = frames.upperBound * Self.hop
     }

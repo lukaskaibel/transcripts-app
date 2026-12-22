@@ -18,4 +18,4 @@ Config/Local.xcconfig
 fastlane/.env.secret
 fastlane/report.xml
 fastlane/Preview.html
-vendor/
+/vendor/

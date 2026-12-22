@@ -62,4 +62,14 @@ public enum LiveLineCheck {
         guard let user else { return call >= 0.7 }
         return user < 0.4 && call >= 0.55 && call >= user + 0.15
     }
+
+    /// Whether most of a line's words are in the other lines too: the same said once, heard twice.
+    public static func repeats(_ text: String, of others: [String]) -> Bool {
+        func words(_ text: String) -> Set<String> {
+            Set(text.lowercased().split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters) })
+        }
+        let mine = words(text), theirs = words(others.joined(separator: " "))
+        guard !mine.isEmpty, !theirs.isEmpty else { return false }
+        return Double(mine.intersection(theirs).count) / Double(mine.count) >= 0.6
+    }
 }

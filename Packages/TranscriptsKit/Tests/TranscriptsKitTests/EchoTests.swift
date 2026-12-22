@@ -210,3 +210,72 @@ private func decibels(_ ratio: Float) -> Float { 10 * log10(ratio) }
         #expect(own.filter { $0.text == "ich" }.count == words.filter { $0.text == "ich" }.count)
     }
 }
+
+/// The call through speakers into the microphone: 40 ms later, with a bit of room.
+private func withEcho(of call: [Float], in user: [Float]) -> [Float] {
+    let delay = SpeechAudio.samples(0.04)
+    let room: [(Int, Float)] = [(0, 0.3), (SpeechAudio.samples(0.015), 0.15), (SpeechAudio.samples(0.04), 0.08), (SpeechAudio.samples(0.08), 0.04)]
+    var microphone = user
+    for index in microphone.indices {
+        for (lag, gain) in room where index - delay - lag >= 0 { microphone[index] += gain * call[index - delay - lag] }
+    }
+    return microphone
+}
+
+@Suite struct LiveEchoCancellerTests {
+    @Test func theCallsEchoGoesWhileRecording() {
+        let callTalks: (Double) -> Bool = { $0 < 20 || Int($0 / 10) % 2 == 0 }
+        let call = speechLike(seconds: 60, seed: 11, pitch: 100...140, talking: callTalks)
+        let user = speechLike(seconds: 60, seed: 12, pitch: 170...230, talking: { !callTalks($0) })
+        let microphone = withEcho(of: call, in: user)
+
+        let cleaned = EchoSuppressor.cleanLive(microphone: microphone, call: call)
+        #expect(cleaned.count == microphone.count)
+        for start in [12.0, 22, 42] {
+            let removed = decibels(energy(microphone, from: start, to: start + 7) / energy(cleaned, from: start, to: start + 7))
+            #expect(removed > 15, "only \(removed) dB of echo removed at \(start) s")
+        }
+        for start in [32.0, 52] {
+            let lost = decibels(energy(microphone, from: start, to: start + 7) / energy(cleaned, from: start, to: start + 7))
+            #expect(abs(lost) < 1.5, "the user's voice changed by \(lost) dB at \(start) s")
+        }
+    }
+
+    @Test func withHeadphonesTheMicrophoneGoesThroughAsItIs() {
+        let call = speechLike(seconds: 40, seed: 13, pitch: 100...140)
+        let user = speechLike(seconds: 40, seed: 14, pitch: 170...230)
+        #expect(EchoSuppressor.cleanLive(microphone: user, call: call) == user)
+    }
+
+    /// macOS delivers nothing of a call while no app plays sound; the recording fills the gap with silence later.
+    @Test func aCallThatDeliversNothingHoldsNothingUp() {
+        let call = speechLike(seconds: 40, seed: 15, pitch: 100...140)
+        let microphone = withEcho(of: call, in: [Float](repeating: 0, count: call.count))
+        let silence = SpeechAudio.samples(10)
+        let canceller = LiveEchoCanceller()
+        let chunk = SpeechAudio.samples(0.1)
+        var output = LiveEchoCanceller.Heard()
+        func add(_ heard: LiveEchoCanceller.Heard) {
+            output.cleaned += heard.cleaned
+            output.raw += heard.raw
+            output.call += heard.call
+        }
+        for start in stride(from: 0, to: silence, by: chunk) {
+            add(canceller.hear(microphone: [Float](repeating: 0.001, count: chunk)))
+            #expect(start + chunk - output.cleaned.count < SpeechAudio.samples(1.2))
+        }
+        // The call goes on: first the silence it missed, then in step with the microphone again.
+        add(canceller.hear(call: [Float](repeating: 0, count: silence)))
+        for start in stride(from: 0, to: call.count, by: chunk) {
+            add(canceller.hear(call: Array(call[start..<start + chunk])))
+            add(canceller.hear(microphone: Array(microphone[start..<start + chunk])))
+        }
+        #expect(canceller.hearsEcho)
+        add(canceller.finish())
+        #expect(output.cleaned.count == silence + microphone.count)
+        #expect(output.raw == [Float](repeating: 0.001, count: silence) + microphone)
+        #expect(output.call.count == output.raw.count)
+        let removed = decibels(energy(output.raw, from: 30, to: 45) / energy(output.cleaned, from: 30, to: 45))
+        #expect(removed > 15, "only \(removed) dB of echo removed")
+    }
+}

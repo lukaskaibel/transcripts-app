@@ -172,6 +172,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Through speakers, the live transcript shows the call once.** What came out of the speakers and back into the
+  microphone stood there a second time, as *You*: the echo was only taken out after the meeting. It now comes out while
+  recording as well, learned from the last minute of the call and up to date within seconds; for the first ten seconds,
+  before the echo is known, lines that repeat the call are left out by their words. The recording itself and the pass
+  after the meeting are unchanged. `transcripts-cli echo` writes the microphone without the echo, `transcripts-cli
+  record --live-only` shows how long the call stood there twice.
+- **The project builds again from a fresh checkout.** `.gitignore` meant fastlane's `vendor/` and, on a Mac, left out
+  three new files under `Packages/Vendor` too.
 - **On the iPhone, the name of a speaker in the transcript opens its menu.** The text below it took the tap.
 - **The microphone records while a browser call uses it too.** When Meet in Zen (or another app with Apple's voice
   processing) took the MacBook's microphone, macOS handed Transcripts the microphone's three raw channels without a

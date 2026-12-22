@@ -271,6 +271,9 @@ public final class RecordingSession {
             throw error
         }
         if previous != nil { EarlierAudio.finish(earlier, meetingId: meetingId) }
+        // Through speakers the microphone hears the call as well: its echo comes out before anyone transcribes it. Both
+        // tracks go there, one piece at a time.
+        let (echoed, echoedContinuation) = AsyncStream<(channel: Channel, samples: [Float]?)>.makeStream(bufferingPolicy: .unbounded)
         for channel in channels {
             guard let writer = writers[channel] else { continue }
             let (stream, continuation) = AsyncStream<CapturedChunk>.makeStream(bufferingPolicy: .unbounded)
@@ -286,10 +289,21 @@ public final class RecordingSession {
             }
             // The live transcriber gets the samples through a queue of its own: speech recognition can fall behind
             // (on iPhone and iPad most of all), and the file and the level, which the waveform shows, must not wait.
-            let (speech, speechContinuation) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .unbounded)
+            let (speech, speechContinuation) = AsyncStream<LiveEchoCanceller.Heard>.makeStream(bufferingPolicy: .unbounded)
+            let hasEcho = channel == .microphone && capturesSystemAudio
+            let onSpeech: @Sendable ([Float]?) -> Void = { [capturesSystemAudio] samples in
+                if capturesSystemAudio { echoedContinuation.yield((channel, samples)) }
+                guard !hasEcho else { return }
+                if let samples { speechContinuation.yield(.init(cleaned: samples)) } else { speechContinuation.finish() }
+            }
             channelTasks.append(Task.detached(priority: .userInitiated) { [clock] in
-                await Self.pump(stream, channel: channel, writer: writer, speech: speechContinuation, clock: clock, level: onLevel)
+                await Self.pump(stream, channel: channel, writer: writer, speech: onSpeech, clock: clock, level: onLevel)
             })
+            if hasEcho {
+                channelTasks.append(Task.detached(priority: .userInitiated) {
+                    await Self.takeOutEcho(of: echoed, into: speechContinuation)
+                })
+            }
             channelTasks.append(Task.detached(priority: .userInitiated) {
                 for await samples in speech { await transcriber.feed(samples) }
             })
@@ -404,12 +418,29 @@ public final class RecordingSession {
         var paused: Bool
     }
 
-    /// Moves one channel's samples from the capture to the file, the level and the live transcriber's queue.
+    /// Hands the microphone on without the call's echo, once both tracks are there (see `LiveEchoCanceller`). A track's
+    /// end comes as nil; with the microphone's, everything is over.
+    private nonisolated static func takeOutEcho(of tracks: AsyncStream<(channel: Channel, samples: [Float]?)>, into speech: AsyncStream<LiveEchoCanceller.Heard>.Continuation) async {
+        let canceller = LiveEchoCanceller()
+        for await (channel, samples) in tracks {
+            guard let samples else {
+                if channel == .microphone { break }
+                continue
+            }
+            let ready = channel == .microphone ? canceller.hear(microphone: samples) : canceller.hear(call: samples)
+            if !ready.cleaned.isEmpty { speech.yield(ready) }
+        }
+        speech.yield(canceller.finish())
+        speech.finish()
+    }
+
+    /// Moves one channel's samples from the capture to the file, the level and the live transcriber's queue. `speech`
+    /// gets nil at the end.
     private nonisolated static func pump(
         _ stream: AsyncStream<CapturedChunk>,
         channel: Channel,
         writer: AudioFileWriter,
-        speech: AsyncStream<[Float]>.Continuation,
+        speech: @Sendable ([Float]?) -> Void,
         clock: RecordingClock,
         level: @escaping @Sendable (_ level: Float, _ silent: Bool) -> Void
     ) async {
@@ -437,9 +468,9 @@ public final class RecordingSession {
                 onlyZeros = true
                 lastLevel = Date()
             }
-            speech.yield(samples)
+            speech(samples)
         }
-        speech.finish()
+        speech(nil)
         writer.close()
         level(0, false)
     }
@@ -529,7 +560,13 @@ public final class RecordingSession {
                 utteranceCount += 1
                 utterances[channel] = Utterance(start: start, flow: "utterance-\(utteranceCount)")
             }
+            if channel == .microphone, repeatsTheCall(text, from: start, to: .infinity) {
+                // Its utterance stays: once it says something of its own, it shows where it began.
+                partials[channel] = nil
+                return
+            }
             partials[channel] = LiveLine(id: "partial-\(channel.rawValue)", speakerKey: key, channel: channel, start: start, end: start, text: text, isPartial: true, flow: utterances[channel]?.flow)
+            if channel == .system { dropWhatTheCallSaid(since: start) }
         case .silence(let channel):
             partials[channel] = nil
             utterances[channel] = nil
@@ -567,7 +604,10 @@ public final class RecordingSession {
             utterances[channel]?.isTaken = true
             let index = lines.lastIndex { $0.start <= start }.map { $0 + 1 } ?? 0
             lines.insert(line, at: index)
-            if channel == .system { nameVoice(key) }
+            if channel == .system {
+                nameVoice(key)
+                dropWhatTheCallSaid(since: start)
+            }
             lookForNames()
         }
     }
@@ -647,15 +687,33 @@ public final class RecordingSession {
         return LiveLineCheck.isEchoOfCall(user: user, call: call)
     }
 
-    /// The call played through speakers and came back into the microphone: don't show it twice.
+    /// The call played through speakers and came back into the microphone: don't show it twice. `LiveEchoCanceller` keeps
+    /// it out of the microphone; this is for the first seconds, before it knows the echo.
     private func isEcho(channel: Channel, text: String, start: Double, end: Double) -> Bool {
-        guard channel == .microphone else { return false }
-        let mine = Set(text.lowercased().split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters) })
-        guard !mine.isEmpty else { return false }
-        let nearby = lines.filter { $0.channel == .system && $0.end >= start - 1.5 && $0.start <= end + 1.5 }
-        let theirs = Set(nearby.flatMap { $0.text.lowercased().split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters) } })
-        guard !theirs.isEmpty else { return false }
-        return Double(mine.intersection(theirs).count) / Double(mine.count) >= 0.6
+        channel == .microphone && repeatsTheCall(text, from: start, to: end)
+    }
+
+    /// Whether the call said the same around that time, or is saying it right now.
+    private func repeatsTheCall(_ text: String, from start: Double, to end: Double) -> Bool {
+        var theirs = lines.filter { $0.channel == .system && $0.end >= start - 1.5 && $0.start <= end + 1.5 }.map(\.text)
+        if let speaking = partials[.system], speaking.start <= end + 1.5 { theirs.append(speaking.text) }
+        return LiveLineCheck.repeats(text, of: theirs)
+    }
+
+    /// The microphone's line is often there before the call's, which takes longer (its voices are told apart): what the
+    /// call turns out to have said goes from the user's side again. Not a line of a few words: "Ja, genau" is an answer
+    /// as well as an echo.
+    private func dropWhatTheCallSaid(since start: Double) {
+        if let mine = partials[.microphone], repeatsTheCall(mine.text, from: mine.start, to: .infinity) { partials[.microphone] = nil }
+        let echoes = lines.suffix(12).filter {
+            $0.channel == .microphone && $0.start >= offset && $0.end >= start - 1.5 && $0.text.split(separator: " ").count >= 4
+                && repeatsTheCall($0.text, from: $0.start, to: $0.end)
+        }
+        for line in echoes {
+            lines.removeAll { $0.id == line.id }
+            voices[line.speakerKey]?.speech -= line.end - line.start
+            if let id = Int64(line.id) { try? database.deleteSegment(id) }
+        }
     }
 
     private func addVoiceIfNeeded(_ key: String, channel: Channel, speech: Double) {

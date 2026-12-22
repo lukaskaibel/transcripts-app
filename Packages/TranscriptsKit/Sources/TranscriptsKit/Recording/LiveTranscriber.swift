@@ -39,6 +39,14 @@ public actor LiveTranscriber {
     /// The last `keepSeconds` of audio, starting at absolute sample `recentStart`.
     private var recent: [Float] = []
     private var recentStart = 0
+    /// The microphone before the call's echo was taken out, and the call as it arrived there, for the same time as
+    /// `recent`; empty where there is no call to come back through the speakers.
+    private var recentRaw: [Float] = []
+    private var recentCall: [Float] = []
+    private var pendingRaw: [Float] = []
+    private var pendingCall: [Float] = []
+    /// How loud the user speaks, to tell their words from what is left of the echo.
+    private var userLevel = MicrophoneWords.UserLevel()
     private var processed = 0
     private var utteranceStart: Int?
     private var lastPartialAt = 0
@@ -53,10 +61,24 @@ public actor LiveTranscriber {
 
     /// Feeds 16 kHz mono samples in recording order.
     public func feed(_ samples: [Float]) async {
-        pending += samples
+        await feed(LiveEchoCanceller.Heard(cleaned: samples))
+    }
+
+    /// Feeds the microphone with the call's echo taken out. What the cleaning left of the echo still sounds like words
+    /// now and then: with the microphone as it was and the call, those are sorted out.
+    func feed(_ heard: LiveEchoCanceller.Heard) async {
+        pending += heard.cleaned
+        pendingRaw += heard.raw
+        pendingCall += heard.call
         while pending.count >= Self.block {
             let block = Array(pending.prefix(Self.block))
             pending.removeFirst(Self.block)
+            if pendingRaw.count >= Self.block {
+                recentRaw += pendingRaw.prefix(Self.block)
+                recentCall += pendingCall.prefix(Self.block)
+                pendingRaw.removeFirst(Self.block)
+                pendingCall.removeFirst(Self.block)
+            }
             await process(block)
         }
     }
@@ -68,6 +90,8 @@ public actor LiveTranscriber {
         }
         utteranceStart = nil
         pending.removeAll()
+        pendingRaw.removeAll()
+        pendingCall.removeAll()
     }
 
     private func process(_ block: [Float]) async {
@@ -117,8 +141,9 @@ public actor LiveTranscriber {
         let channel = channel
         let startTime = SpeechAudio.seconds(start)
         partialTask = Task { [engine, onEvent] in
-            if let text = try? await engine.transcribe(audio).text, !text.isEmpty {
-                onEvent(.partial(channel: channel, start: startTime, text: text))
+            if let transcription = try? await engine.transcribe(audio), !transcription.text.isEmpty {
+                let text = self.own(transcription, from: start, isFinal: false).text
+                onEvent(text.isEmpty ? .silence(channel: channel) : .partial(channel: channel, start: startTime, text: text))
             }
             self.partialDone()
         }
@@ -136,7 +161,7 @@ public actor LiveTranscriber {
             onEvent(.silence(channel: channel))
             return
         }
-        guard let transcription = try? await engine.transcribe(audio), !transcription.text.isEmpty else {
+        guard let heard = try? await engine.transcribe(audio), case let transcription = own(heard, from: start, isFinal: true), !transcription.text.isEmpty else {
             onEvent(.silence(channel: channel))
             return
         }
@@ -173,6 +198,20 @@ public actor LiveTranscriber {
         }
     }
 
+    /// What the user said of a transcription that starts at absolute sample `start`: without the words made of what is
+    /// left of the call's echo.
+    private func own(_ transcription: Transcription, from start: Int, isFinal: Bool) -> Transcription {
+        guard recentRaw.count == recent.count, !transcription.words.isEmpty else { return transcription }
+        let from = max(0, min(recent.count, start - recentStart))
+        let words = MicrophoneWords.own(
+            transcription.words,
+            cleaned: MicrophoneWords.levels(Array(recent[from...])), raw: MicrophoneWords.levels(Array(recentRaw[from...])),
+            call: MicrophoneWords.levels(Array(recentCall[from...])), level: &userLevel, remembers: isFinal
+        )
+        guard words.count < transcription.words.count else { return transcription }
+        return Transcription(text: words.map(\.text).joined(separator: " "), words: words)
+    }
+
     /// The middle of the quietest 100 ms window between `from` and `to` (absolute samples).
     private func quietestPoint(from: Int, to: Int) -> Int {
         let window = SpeechAudio.samples(0.1)
@@ -205,6 +244,10 @@ public actor LiveTranscriber {
         }
         guard drop > 0 else { return }
         recent.removeFirst(drop)
+        if !recentRaw.isEmpty {
+            recentRaw.removeFirst(min(drop, recentRaw.count))
+            recentCall.removeFirst(min(drop, recentCall.count))
+        }
         recentStart += drop
     }
 }

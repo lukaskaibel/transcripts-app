@@ -275,6 +275,45 @@ import Testing
         #expect(session.lines.map(\.text) == ["Hallo zusammen, ich bin Anna."])
     }
 
+    /// A recording with a call, as it comes back through the speakers.
+    private func callSession() throws -> (RecordingSession, AppDatabase) {
+        let database = try AppDatabase.inMemory()
+        let meeting = Meeting(title: "Weekly", status: .recording)
+        try database.save(meeting)
+        return (RecordingSession(meeting: meeting, database: database, configuration: .init(), sources: [.microphone: FileAudioSource.silent, .system: FileAudioSource.silent]), database)
+    }
+
+    @Test func whatTheCallIsSayingDoesNotShowAsTheUsersWords() throws {
+        let (session, _) = try callSession()
+        session.handle(.partial(channel: .system, start: 2, text: "Wann testen wir den Export?"))
+        session.handle(.partial(channel: .microphone, start: 2.1, text: "Wann testen wir den"))
+        #expect(session.partials[.microphone] == nil)
+
+        // The microphone's words may come first; the call's then take their place.
+        session.handle(.silence(channel: .system))
+        session.handle(.partial(channel: .microphone, start: 9, text: "Der Import bleibt diesmal draußen"))
+        #expect(session.partials[.microphone] != nil)
+        session.handle(.partial(channel: .system, start: 9, text: "Der Import bleibt diesmal draußen, sagt Miriam"))
+        #expect(session.partials[.microphone] == nil)
+
+        // What the user says into it shows.
+        session.handle(.partial(channel: .microphone, start: 11, text: "Da bin ich ganz bei dir"))
+        #expect(session.partials[.microphone]?.text == "Da bin ich ganz bei dir")
+    }
+
+    @Test func aLineOfTheMicrophoneGoesWhenTheCallTurnsOutToHaveSaidIt() throws {
+        let (session, database) = try callSession()
+        func final(_ channel: Channel, _ start: Double, _ end: Double, _ text: String) {
+            session.handle(.final(channel: channel, start: start, end: end, text: text, speaker: channel == .system ? "1" : nil, embedding: nil, voice: nil))
+        }
+        final(.microphone, 2, 5, "Das Ticket liegt noch bei mir.")
+        final(.microphone, 10, 14, "Wann testen wir den Export?")
+        final(.microphone, 14.5, 15, "Ja, genau.")
+        final(.system, 9.9, 14, "Ja genau, wann testen wir den Export?")
+        #expect(session.lines.map(\.text) == ["Das Ticket liegt noch bei mir.", "Ja genau, wann testen wir den Export?", "Ja, genau."])
+        #expect(try database.detail(of: session.meetingId)?.segments.map(\.text) == session.lines.map(\.text))
+    }
+
     @Test func peopleCanBeRenamedButMeIsNeverDeleted() throws {
         let (model, database) = try makeModel()
         let me = try database.mePerson(defaultName: "Lukas Kaibel")

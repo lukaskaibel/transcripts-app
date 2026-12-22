@@ -29,6 +29,30 @@ public enum MicrophoneWords {
 
     /// The user's words among `words`, given the levels of the cleaned and the raw microphone and of the call.
     public static func own(_ words: [TimedWord], cleaned: [Float], raw: [Float], call: [Float]) -> [TimedWord] {
+        var level = UserLevel()
+        return own(words, cleaned: cleaned, raw: raw, call: call, level: &level)
+    }
+
+    /// How loud the user speaks, from the words heard so far.
+    struct UserLevel {
+        /// Levels of the last words said while the call was silent, and of all.
+        private var alone: [Float] = []
+        private var all: [Float] = []
+
+        mutating func add(alone: [Float], all: [Float], remembering count: Int) {
+            self.alone = (self.alone + alone).suffix(count)
+            self.all = (self.all + all).suffix(count)
+        }
+
+        var reference: Float {
+            guard alone.count < 10 else { return alone.sorted()[alone.count / 2] }
+            return all.sorted()[min(all.count - 1, Int(Double(all.count) * 0.9))]
+        }
+    }
+
+    /// The same for a few words of a recording that is still running: `level` carries on from the words before.
+    /// `remembers`: these words are final, so they count for how loud the user speaks from now on.
+    static func own(_ words: [TimedWord], cleaned: [Float], raw: [Float], call: [Float], level: inout UserLevel, remembers: Bool = true) -> [TimedWord] {
         guard !words.isEmpty, !cleaned.isEmpty else { return words }
         func peak(_ levels: [Float], _ word: TimedWord) -> Float {
             let lower = max(0, min(levels.count - 1, Int(SpeechAudio.samples(word.start) / frame)))
@@ -40,13 +64,12 @@ public enum MicrophoneWords {
         let callLevel = words.map { call.isEmpty ? -180 : peak(call, $0) }
 
         // How loud the user speaks: their words while the call was silent.
-        let alone = words.indices.filter { callLevel[$0] < -45 && clean[$0] > -50 }.map { clean[$0] }.sorted()
-        let reference: Float
-        if alone.count >= 10 {
-            reference = alone[alone.count / 2]
-        } else {
-            let all = clean.sorted()
-            reference = all[min(all.count - 1, Int(Double(all.count) * 0.9))]
+        var known = level
+        known.add(alone: words.indices.filter { callLevel[$0] < -45 && clean[$0] > -50 }.map { clean[$0] }, all: clean, remembering: .max)
+        let reference = known.reference
+        if remembers {
+            level = known
+            level.add(alone: [], all: [], remembering: 500)
         }
 
         let user = words.indices.map { index in
