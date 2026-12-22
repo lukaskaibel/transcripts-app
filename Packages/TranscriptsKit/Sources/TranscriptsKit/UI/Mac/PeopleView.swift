@@ -5,7 +5,6 @@ import SwiftUI
 struct PeopleView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.compactLayout) private var compact
-    @State private var selected: PersonStats?
     /// The person hovered in the list, whose voice stands out on the map.
     @State private var highlighted: String?
 
@@ -22,21 +21,10 @@ struct PeopleView: View {
                         }
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if !model.reviews.isEmpty {
-                                HStack {
-                                    HomeHeading(title: String(localized: "Ohne Namen", comment: "people: heading over the voices nobody has named yet"))
-                                    Button("Alle durchgehen") { model.startNaming() }
-                                        .buttonStyle(PrimaryButtonStyle())
-                                        .fixedSize()
-                                        .help("Eine Stimme nach der anderen anhören und benennen")
-                                }
-                                .padding(.bottom, 4)
-                                ForEach(model.reviews) { review in
-                                    ReviewRow(review: review)
-                                }
-                                HomeHeading(title: String(localized: "Bekannt")).padding(.top, 30).padding(.bottom, 4)
+                                UnnamedVoicesCard().padding(.bottom, 18)
                             }
                             ForEach(model.peopleStats) { stats in
-                                PageRow { selected = stats } label: {
+                                PageRow { model.open(person: stats.person.id) } label: {
                                     PersonRow(stats: stats)
                                 }
                                 .onHover { inside in
@@ -54,14 +42,58 @@ struct PeopleView: View {
                 }
             }
         }
-        .sheet(item: $selected) { stats in
-            PersonSheet(personId: stats.person.id)
-                .id(stats.person.id)
+    }
+}
+
+/// A person's page in the Mac's window, with its buttons in the toolbar.
+struct PersonDetailView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.compactLayout) private var compact
+    let stats: PersonStats
+    /// A meeting opened from here lies over it.
+    var isCovered: Bool
+    @State private var showsVoice = false
+    @State private var deleting = false
+
+    var body: some View {
+        ScrollView {
+            PersonPage(stats: stats, showsVoice: $showsVoice) { model.select($0) }
+                .frame(maxWidth: 640, alignment: .leading)
+                .padding(.horizontal, compact ? 22 : 40)
+                .padding(.top, compact ? 4 : 18)
+                .padding(.bottom, 60)
+                .frame(maxWidth: .infinity)
         }
-        .onChange(of: model.openPersonId, initial: true) { _, personId in
-            guard let personId, let stats = model.peopleStats.first(where: { $0.person.id == personId }) else { return }
-            selected = stats
-            model.openPersonId = nil
+        .toolbar {
+            if !isCovered, !model.showsLive {
+                BackToolbarItem(model: model)
+                ToolbarSpacer(.flexible)
+                ToolbarItem {
+                    Menu {
+                        PersonMenuItems(stats: stats, showsVoice: $showsVoice) { model.open(person: $0.id) } onDelete: { deleting = true }
+                    } label: {
+                        Label("Mehr", systemImage: "ellipsis")
+                    }
+                    .menuIndicator(.hidden)
+                    .help("Mehr")
+                }
+            }
+        }
+        .onKeyPress(.escape) {
+            guard model.overlay == nil, !isCovered else { return .ignored }
+            model.goBack()
+            return .handled
+        }
+        .onChange(of: model.showsLive) { _, shown in if shown { showsVoice = false } }
+        .confirmationDialog("\(stats.person.name) löschen?", isPresented: $deleting) {
+            Button("Löschen", role: .destructive) {
+                let person = stats.person
+                model.goBack()
+                model.delete(person)
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Die Stimme wird vergessen. In den Meetings wird die Person wieder zu einer unbekannten Stimme.")
         }
     }
 }

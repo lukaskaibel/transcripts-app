@@ -47,9 +47,23 @@ final class PhoneTests: AppTestCase {
         element("meeting.more").tap()
         wait(button("Umbenennen …"))
         snapshot("Meeting, menu")
-        button("Stimmen …").tap()
+    }
+
+    func testTheCirclesListEveryoneWhoSpoke() {
+        launch()
+        element("meeting-m-sync").tap()
+        wait(element("meeting.bubbles"))
+        element("meeting.bubbles").tap()
         wait(element("voices.close"))
         snapshot("Everyone who spoke")
+        // Lines that may not be the speaker's lead to the question about them.
+        let review = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "voices.review.")).firstMatch
+        wait(review)
+        review.tap()
+        wait(element("review.yes"))
+        snapshot("Lines in doubt")
+        element("voices.back").tap()
+        waitGone(element("review.yes"))
     }
 
     func testAPlannedMeetingOffersToRecordIt() {
@@ -201,13 +215,15 @@ final class PhoneTests: AppTestCase {
         wait(app.navigationBars["Personen"])
         wait(element("people.nameAll"))
         snapshot("People")
-        scrollTo(element("people.moreVoices"))
-        wait(element("people.moreVoices"))
         scrollTo(element("person-p-anna"))
         snapshot("People, known")
         element("person-p-anna").tap()
         wait(element("person.name"))
         snapshot("Person")
+        element("person.more").tap()
+        button("Stimmproben …").tap()
+        wait(element("voices.close"))
+        snapshot("Person, voice")
     }
 
     func testACircleOnTheVoiceMapGoesCloserToThePerson() {
@@ -241,7 +257,7 @@ final class PhoneTests: AppTestCase {
         element("settings").tap()
         wait(element("settings.general"))
         snapshot("Settings")
-        for page in ["general", "recording", "transcription", "ai", "voices", "icon"] {
+        for page in ["general", "meetings", "recognition", "summary"] {
             element("settings.\(page)").tap()
             Thread.sleep(forTimeInterval: 0.6)
             snapshot("Settings, \(page)")

@@ -138,6 +138,27 @@ struct HomeTests {
         #expect(model.section == .meetings && model.selectedMeetingId == nil)
     }
 
+    @Test func aMeetingOpenedFromAPersonLeadsBackToThem() throws {
+        let model = try makeModel()
+        model.open(person: "p1")
+        #expect(model.section == .people && model.openPersonId == "p1")
+        model.select("m1")
+        model.goBack()
+        #expect(model.section == .people && model.openPersonId == "p1")
+        model.goBack()
+        #expect(model.section == .people && model.openPersonId == nil)
+        model.goBack()
+        #expect(model.section == .meetings)
+
+        // Going somewhere else leaves the person.
+        model.open(person: "p1")
+        model.show(.people)
+        #expect(model.openPersonId == nil)
+        model.open(person: "p1")
+        model.select(nil)
+        #expect(model.openPersonId == nil)
+    }
+
     func makeModel() throws -> AppModel {
         AppModel(database: try AppDatabase.inMemory(), settings: AppSettings(defaults: UserDefaults(suiteName: "TranscriptsTests-\(UUID().uuidString)")!),
                  secrets: MemorySecretStore(), isDemo: true)

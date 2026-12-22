@@ -110,12 +110,23 @@ extension AppModel {
 struct PersonPicker: View {
     @Environment(AppModel.self) private var model
     var choices: [PersonChoice]
+    /// Whose voice it is now, where it is someone's: not among the answers.
+    var excluded: String?
     /// Leads back to the question, where there is one.
     var back: (() -> Void)?
     var close: () -> Void
     var choose: (PersonChoice) -> Void
     /// For a voice: nobody worth a name, or the name it has comes off.
     var nobody: (title: String, action: () -> Void)?
+    /// What else can be done with it.
+    var extras: [Extra] = []
+
+    struct Extra: Identifiable {
+        var title: String
+        var systemImage: String
+        var action: () -> Void
+        var id: String { systemImage }
+    }
 
     @State private var query = ""
     @State private var highlighted = 0
@@ -125,6 +136,7 @@ struct PersonPicker: View {
 
     /// The people who match what was typed, and the typed name itself as someone new.
     private var found: [PersonChoice] {
+        let choices = choices.filter { excluded == nil || $0.id != excluded }
         guard !text.isEmpty else { return choices }
         let matches = choices.filter { $0.name.localizedCaseInsensitiveContains(text) }
         guard !choices.contains(where: { $0.name.compare(text, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) else { return matches }
@@ -169,10 +181,11 @@ struct PersonPicker: View {
             if text.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 0) {
-                    if let me = model.me {
+                    if let me = model.me, me.id != excluded {
                         extra(String(localized: "Das bin ich"), "person") { choose(PersonChoice(kind: .person(me))) }
                     }
                     if let nobody { extra(nobody.title, "person.slash", action: nobody.action) }
+                    ForEach(extras) { item in extra(item.title, item.systemImage, action: item.action) }
                 }
             }
         }

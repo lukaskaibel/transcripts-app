@@ -140,7 +140,7 @@ final class DebugRemote {
         case "upcoming":
             // upcoming <event id>: the popover of a meeting in "Anstehend", in a window of its own.
             if let meeting = model.upcoming.first(where: { $0.eventId == argument }) {
-                showPanel(UpcomingPopover(meeting: meeting) {}, width: 280, title: "Upcoming")
+                showPanel(UpcomingPopover(meeting: meeting) {}, width: 320, title: "Upcoming")
             }
         case "notmine":
             // notmine <event id>: "Nicht mein Meeting" on a reminder.
@@ -164,8 +164,7 @@ final class DebugRemote {
             model.section = .meetings
             model.startNaming(argument.isEmpty ? nil : argument)
         case "person":
-            model.section = .people
-            model.openPersonId = argument
+            model.open(person: argument)
         case "snap":
             snapshot(window: "main", name: argument)
         case "closesheet":
@@ -339,7 +338,7 @@ final class DebugRemote {
         let window: NSWindow?
         switch name {
         case "main": window = mainWindow
-        case "settings": window = NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true || $0.identifier?.rawValue.contains("settings") == true || $0.title.contains("Allgemein") || $0.title.contains("KI") || $0.title.contains("Aufnahme") && $0.frame.width < 800 || $0.title.contains("Transkription") || $0.title.contains("Stimmen") }
+        case "settings": window = NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true || $0.identifier?.rawValue.contains("settings") == true || AppModel.SettingsTab.allCases.map(\.title).contains($0.title) }
         case "sheet": window = NSApp.windows.first { $0.isSheet && $0.isVisible }
         default: window = NSApp.windows.first { $0.title == name }
         }

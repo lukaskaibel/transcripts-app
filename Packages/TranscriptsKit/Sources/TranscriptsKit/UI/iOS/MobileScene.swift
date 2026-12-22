@@ -83,7 +83,6 @@ struct MobileRoot: View {
         .overlay(alignment: .top) {
             MobileToasts(navigation: navigation)
         }
-        .modifier(NamePromptHost())
         .task { model.launch() }
         .onChange(of: scenePhase) { _, phase in
             // Permissions may have changed in the Settings app.

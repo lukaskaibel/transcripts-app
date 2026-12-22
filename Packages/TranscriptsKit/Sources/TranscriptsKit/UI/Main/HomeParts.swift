@@ -401,6 +401,27 @@ private struct LinkTarget: View {
     }
 }
 
+/// A row on a page, with a light ground while the pointer is on it. The ground comes and goes at once, as in the
+/// system's own lists: fading, it would trail behind a pointer that runs down the page.
+struct PageRow<Label: View>: View {
+    var action: () -> Void
+    @ViewBuilder var label: Label
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            label
+                .background {
+                    if hovering {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.text.opacity(0.045)).padding(.horizontal, -12).transition(.identity)
+                    }
+                }
+        }
+        .buttonStyle(PlainPressStyle())
+        .onHover { hovering = $0 }
+    }
+}
+
 /// A heading between the rows of the start page: "Letzte Woche".
 struct HomeHeading: View {
     var title: String

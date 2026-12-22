@@ -255,13 +255,8 @@ private struct PersonGlance: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
                 HStack(spacing: 8) {
-                    if let sample {
-                        Button { play(sample) } label: {
-                            Label("Anhören", systemImage: isPlaying(sample) ? "pause.fill" : "play.fill")
-                        }
-                        .debugFrame("glance.play")
-                    }
-                    Button("Mehr") { model.openPersonId = personId }
+                    PersonVoiceButton(personId: personId)
+                    Button("Mehr") { model.open(person: personId) }
                         .accessibilityIdentifier("glance.open")
                         .debugFrame("glance.open")
                 }
@@ -296,10 +291,24 @@ private struct PersonGlance: View {
         guard let best = others.max(by: { ($0.similarity, $1.id) < ($1.similarity, $0.id) }), best.similarity >= 0.45 else { return nil }
         return model.person(best.id)
     }
+}
 
-    /// Their longest line that can be played.
+/// Plays a person's voice: their longest line that can be played. Not there without one.
+struct PersonVoiceButton: View {
+    @Environment(AppModel.self) private var model
+    let personId: String
+
+    var body: some View {
+        if let sample {
+            Button { play(sample) } label: {
+                Label("Anhören", systemImage: isPlaying(sample) ? "pause.fill" : "play.fill")
+            }
+            .debugFrame("person.play")
+        }
+    }
+
     private var sample: VoiceSample? {
-        guard let profile, let main else { return nil }
+        guard let profile = model.voiceLibrary.profiles[personId], let main = profile.mainVoice else { return nil }
         return main.members.map { profile.samples[$0] }
             .filter { $0.start != nil && $0.source != .legacy && $0.meetingId.map(AudioArchiver.hasAudio) == true }
             .max { $0.duration < $1.duration }
@@ -318,6 +327,48 @@ private struct PersonGlance: View {
         } else {
             Task { await model.player.play(meetingId: meetingId, from: start, until: end(of: sample)) }
         }
+    }
+}
+
+/// One person as the map of all voices shows them, by themselves: their circle among the things they said.
+struct PersonSwarm: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let person: Person
+    var size: CGSize
+
+    @State private var swarm: VoiceSwarms.Swarm?
+
+    /// Drawn in a smaller box and enlarged: the circle is meant to be larger than on the map with everyone.
+    private static let scale: CGFloat = Platform.isMobile ? 1.3 : 1.55
+
+    var body: some View {
+        var zoom = SwarmZoom()
+        let _ = zoom.scale = Self.scale
+        ZStack {
+            if let swarm {
+                SwarmDots(swarms: [SwarmDots.Item(swarm: swarm, tint: tint)], zoom: zoom, isStill: reduceMotion)
+            }
+            Avatar(kind: person.isMe ? .me(name: person.name) : .person(name: person.name), size: (swarm?.radius ?? 21) * 2 * Self.scale, isSoft: true)
+                .position(swarm.map { zoom.place($0.center) } ?? CGPoint(x: size.width / 2, y: size.height / 2))
+        }
+        .frame(width: size.width, height: size.height)
+        .accessibilityHidden(true)
+        .task(id: "\(person.id)\(model.voiceLibrary.profiles[person.id]?.samples.count ?? 0)") {
+            let library = model.voiceLibrary, people = model.people, id = person.id
+            let box = CGSize(width: size.width / Self.scale, height: size.height / Self.scale)
+            let found = await Task.detached(priority: .userInitiated) { () -> VoiceSwarms.Swarm? in
+                // Placed among everyone, so their dots lie as they do on the map.
+                let own = VoicePlaces(library: library, people: people, reviews: []).voices.filter { $0.id == id }
+                return VoiceSwarms(VoicePlaces(voices: own), in: box).swarms.first
+            }.value
+            guard !Task.isCancelled else { return }
+            swarm = found
+        }
+    }
+
+    private var tint: (ground: Color, ink: Color) {
+        person.isMe ? (Avatar.softGrey, Theme.textSecondary) : Theme.tint(for: person.name)
     }
 }
 

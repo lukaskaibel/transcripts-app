@@ -60,12 +60,13 @@ struct MainLayout: View {
         }
         .environment(\.compactLayout, compact)
         // Not on screen: for the Window menu and Mission Control.
-        .navigationTitle(model.openDetail?.meeting.title ?? (model.section == .people ? AppModel.Section.people.title : String(localized: "Heute")))
+        .navigationTitle(model.openDetail?.meeting.title ?? model.openPerson?.person.name ?? (model.section == .people ? AppModel.Section.people.title : String(localized: "Heute")))
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .animation(.spring(response: 0.46, dampingFraction: 0.9), value: model.showsLive)
         .animation(.spring(response: 0.4, dampingFraction: 0.84), value: model.isRecording)
         .animation(PageColumn.slide, value: model.openDetail != nil)
+        .animation(PageColumn.slide, value: model.openPerson != nil)
         .fileImporter(isPresented: $importing, allowedContentTypes: AppModel.importableTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { model.importAudio(urls) }
         }
@@ -87,7 +88,7 @@ struct MainLayout: View {
 
     /// What the bars at the bottom cover of the page.
     private var barRoom: CGFloat {
-        model.isRecording || model.openDetail == nil ? 72 : 0
+        model.isRecording || (model.openDetail == nil && model.openPerson == nil) ? 72 : 0
     }
 
     /// Naming voices or joining meetings, as a sheet on the window, while the overlay asks for it. The voices of the
@@ -115,6 +116,17 @@ extension AppModel {
     var openDetail: MeetingDetail? {
         guard section == .meetings, let detail, detail.meeting.id == selectedMeetingId else { return nil }
         return detail
+    }
+
+    /// The page below a meeting, or the one on screen.
+    var pageSection: Section {
+        section == .meetings && selectedMeetingId != nil ? backSection ?? .meetings : section
+    }
+
+    /// The person whose page is on screen, or below the meeting that was opened from it.
+    var openPerson: PersonStats? {
+        guard pageSection == .people, let openPersonId else { return nil }
+        return peopleStats.first { $0.person.id == openPersonId }
     }
 
     /// Whether the voices being named are those of the meeting on screen.
@@ -146,7 +158,7 @@ private struct SlideOver: Transition {
     }
 }
 
-/// The page on screen, and over it the meeting that was opened from it. A meeting comes in from the right while the
+/// The page on screen, and over it the person or the meeting that was opened from it. A page comes in from the right while the
 /// page below moves aside a little and darkens, and goes back the same way, as screens do on the iPhone. The page stays
 /// where it is underneath, scrolled as it was.
 private struct PageColumn: View {
@@ -156,21 +168,28 @@ private struct PageColumn: View {
     static let slide = Animation.spring(duration: 0.44, bounce: 0)
 
     var body: some View {
-        let detail = model.openDetail
-        let covered = detail != nil
+        let detail = model.openDetail, person = model.openPerson
         ZStack {
             Group {
-                switch model.section == .meetings && model.selectedMeetingId != nil ? model.backSection ?? .meetings : model.section {
+                switch model.pageSection {
                 case .meetings: HomeView()
                 case .people: PeopleView()
                 }
             }
-            .toolbar { if !covered, !model.showsLive { PageToolbar(model: model) } }
+            .toolbar { if detail == nil, person == nil, !model.showsLive { PageToolbar(model: model) } }
             .modifier(PageGround())
-            .overlay { Color.black.opacity(covered ? 0.07 : 0).ignoresSafeArea().allowsHitTesting(false) }
-            .visualEffect { [reduceMotion] view, geometry in view.offset(x: covered && !reduceMotion ? -geometry.size.width * 0.25 : 0) }
-            .allowsHitTesting(!covered)
-            .accessibilityHidden(covered)
+            .modifier(Covered(by: detail != nil || person != nil, isStill: reduceMotion))
+            if let person {
+                ZStack {
+                    PersonDetailView(stats: person, isCovered: detail != nil)
+                        .id(person.id)
+                        .transition(.identity)
+                }
+                .modifier(PageGround())
+                .modifier(Covered(by: detail != nil, isStill: reduceMotion))
+                .transition(SlideFromSide(fades: reduceMotion))
+                .zIndex(1)
+            }
             if let detail {
                 // From one meeting to the next the page changes at once; only opening and closing slides.
                 ZStack {
@@ -180,10 +199,24 @@ private struct PageColumn: View {
                 }
                 .modifier(PageGround())
                 .transition(SlideFromSide(fades: reduceMotion))
-                .zIndex(1)
+                .zIndex(2)
             }
         }
         .foregroundStyle(Theme.text)
+    }
+}
+
+/// A page with another one over it: moved aside a little and darker.
+private struct Covered: ViewModifier {
+    var by: Bool
+    var isStill: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { Color.black.opacity(by ? 0.07 : 0).ignoresSafeArea().allowsHitTesting(false) }
+            .visualEffect { [by, isStill] view, geometry in view.offset(x: by && !isStill ? -geometry.size.width * 0.25 : 0) }
+            .allowsHitTesting(!by)
+            .accessibilityHidden(by)
     }
 }
 
@@ -287,7 +320,7 @@ private struct PageToolbar: ToolbarContent {
 // MARK: - The bars at the bottom
 
 /// What floats over the pages: the running recording, or the buttons that start one and that take in a file. Over a
-/// meeting only a running recording stays.
+/// meeting or a person only a running recording stays.
 private struct BottomBars: View {
     @Environment(AppModel.self) private var model
     @Environment(\.compactLayout) private var compact
@@ -302,7 +335,7 @@ private struct BottomBars: View {
                     .frame(maxWidth: model.showsLive ? 600 : 460)
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .transition(Self.away)
-            } else if !model.showsLive, model.openDetail == nil {
+            } else if !model.showsLive, model.openDetail == nil, model.openPerson == nil {
                 start.transition(Self.away)
             }
         }
@@ -357,7 +390,7 @@ struct OverlayHost: View {
     var body: some View {
         ZStack(alignment: .top) {
             if model.overlay == .palette {
-                Theme.scrim
+                Theme.scrim.opacity(0.45)
                     .ignoresSafeArea()
                     .onTapGesture { model.overlay = nil }
                     .transition(.opacity)

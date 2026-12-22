@@ -1,5 +1,8 @@
 import SwiftUI
 
+// The settings: four pages, each with short groups and at most one sentence under a group. What a switch does in detail
+// is said on the Mac when the pointer rests on it.
+
 #if os(macOS)
 public struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -9,26 +12,14 @@ public struct SettingsView: View {
 
     public var body: some View {
         TabView(selection: $tab) {
-            GeneralSettings()
-                .tabItem { Label("Allgemein", systemImage: "slider.horizontal.3") }
-                .tag(AppModel.SettingsTab.general)
-            RecordingSettings()
-                .tabItem { Label("Aufnahme", systemImage: "mic") }
-                .tag(AppModel.SettingsTab.recording)
-            TranscriptionSettings()
-                .tabItem { Label("Transkription", systemImage: "waveform") }
-                .tag(AppModel.SettingsTab.transcription)
-            AISettings()
-                .tabItem { Label("KI", systemImage: "sparkle") }
-                .tag(AppModel.SettingsTab.ai)
-            VoiceSettings()
-                .tabItem { Label("Stimmen", systemImage: "person.2") }
-                .tag(AppModel.SettingsTab.voices)
-            AppIconSettings()
-                .tabItem { Label("App-Icon", systemImage: "paintpalette") }
-                .tag(AppModel.SettingsTab.icon)
+            ForEach(AppModel.SettingsTab.allCases) { tab in
+                SettingsPage(tab: tab)
+                    .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+                    .tag(tab)
+            }
         }
-        .frame(width: 600)
+        .frame(width: 560)
+        .tint(Theme.accent)
         .onAppear(perform: followRequest)
         .onChange(of: model.windowRequestCount) { followRequest() }
     }
@@ -39,19 +30,44 @@ public struct SettingsView: View {
 }
 #endif
 
+/// One page of the settings, on every device.
+struct SettingsPage: View {
+    var tab: AppModel.SettingsTab
+
+    var body: some View {
+        switch tab {
+        case .general: GeneralSettings()
+        case .meetings: MeetingSettings()
+        case .recognition: RecognitionSettings()
+        case .summary: SummarySettings()
+        }
+    }
+}
+
 extension View {
     /// A settings page: on the Mac a form as tall as its content in the settings window, on iPhone and iPad a
     /// grouped list that scrolls.
     func settingsForm() -> some View {
         #if os(macOS)
         formStyle(.grouped)
+            .toggleStyle(InkSwitch())
             .scrollDisabled(true)
             .fixedSize(horizontal: false, vertical: true)
         #else
         // Each button in a row is a button of its own, not the whole row.
         formStyle(.grouped)
+            .toggleStyle(InkSwitch())
             .buttonStyle(.borderless)
         #endif
+    }
+}
+
+/// The system's switch in ink; at night in grey, where its white knob would vanish on ink's light tone.
+struct InkSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+            .toggleStyle(.switch)
+            .tint(Theme.switchOn)
     }
 }
 
@@ -59,8 +75,10 @@ extension View {
 
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @State private var name = ""
     @State private var language = AppLanguage.chosen()
+    @State private var showsIcon = false
 
     /// The choice the app started with and the language it shows since; another choice shows from the next start on.
     private static let start = (choice: AppLanguage.chosen(), shown: AppLanguage.current)
@@ -71,110 +89,81 @@ struct GeneralSettings: View {
             Section {
                 LabeledContent("Dein Name") {
                     TextField("", text: $name, prompt: Text("Name"))
-                        .frame(width: 220)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 220)
                         .onSubmit(saveName)
                 }
                 Picker("Sprache", selection: $language) {
                     ForEach(AppLanguage.allCases) { Text($0.nativeName).tag($0) }
                 }
                 .onChange(of: language) { AppLanguage.choose(language) }
-                Text("Die Sprachen, die die Spracherkennung zuverlässig versteht.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if needsRestart {
                     #if os(macOS)
-                    HStack {
-                        Text(busy ? "Nach der Aufnahme möglich." : "Gilt nach einem Neustart.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Jetzt neu starten", action: relaunch)
-                            .disabled(busy)
+                    LabeledContent(busy ? "Nach der Aufnahme möglich." : "Gilt nach einem Neustart.") {
+                        Button("Jetzt neu starten", action: relaunch).disabled(busy)
                     }
                     #else
-                    Text("Gilt nach einem Neustart.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Gilt nach einem Neustart.").foregroundStyle(.secondary)
                     #endif
                 }
-                #if os(macOS)
                 Picker("Erscheinungsbild", selection: $settings.appearance) {
                     ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                #else
-                // A segmented control in a list shows no label of its own.
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Erscheinungsbild")
-                    Picker("Erscheinungsbild", selection: $settings.appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                .padding(.vertical, 4)
-                #endif
                 #if os(macOS)
+                LabeledContent("App-Icon") {
+                    HStack(spacing: 10) {
+                        icon
+                        Button("Ändern …") { showsIcon = true }
+                    }
+                }
+                #else
+                NavigationLink {
+                    AppIconSettings()
+                        .navigationTitle("App-Icon")
+                        .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    LabeledContent("App-Icon") { icon }
+                }
+                .accessibilityIdentifier("settings.icon")
+                #endif
+            }
+            #if os(macOS)
+            Section {
                 Toggle("Beim Anmelden starten", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                 Toggle("Ohne offenes Fenster nur in der Menüleiste", isOn: $settings.hideDockIcon)
-                #endif
             }
-
+            #endif
             ICloudSection()
-
-            Section("Kalender") {
-                PermissionRow(title: "Kalenderzugriff", allowed: model.calendarAllowed, request: { Task { await model.requestCalendar() } }, pane: "Privacy_Calendars")
-                Toggle("Beim Start eines Meetings erinnern", isOn: $settings.calendarReminders)
-                    .onChange(of: settings.calendarReminders) { model.refreshCalendar() }
-                Picker("Erinnerung", selection: $settings.reminderLead) {
-                    Text("Zum Beginn").tag(0.0)
-                    Text("1 Minute vorher").tag(60.0)
-                    Text("2 Minuten vorher").tag(120.0)
-                    Text("5 Minuten vorher").tag(300.0)
-                }
-                .disabled(!settings.calendarReminders)
-                .onChange(of: settings.reminderLead) { model.refreshCalendar() }
-                #if os(macOS)
-                Toggle("Calls ohne Kalendereintrag erkennen", isOn: $settings.detectCalls)
-                    .onChange(of: settings.detectCalls) { model.configureCallDetection() }
-                Text("Meldet sich, wenn Zoom, Teams, Webex, Meet im Browser & Co. das Mikrofon benutzen.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
-                Toggle("Nur Meetings, bei denen du dabei bist", isOn: $settings.onlyMyMeetings)
-                    .onChange(of: settings.onlyMyMeetings) { model.refreshCalendar() }
-                Text("Termine mit Gästen, zu denen du weder eingeladen bist noch selbst eingeladen hast, erscheinen nicht, etwa aus dem geteilten Kalender eines Teams. Andere blendest du beim Termin mit „Nicht mein Meeting“ aus.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if !settings.hiddenMeetings.isEmpty {
-                Section("Ausgeblendet") {
-                    ForEach(settings.hiddenMeetings.reversed()) { item in
-                        HiddenMeetingRow(item: item)
-                    }
-                }
-            }
-
-            Section("Mitteilungen") {
-                PermissionRow(title: "Mitteilungen", allowed: model.notificationsAllowed, request: { Task { await model.requestNotifications() } }, pane: nil)
-                if model.notificationsAllowed == true, !model.persistentAlerts {
-                    HStack(alignment: .top) {
-                        Text("Stell den Stil auf „Dauerhaft“, damit eine Erinnerung stehen bleibt, bis du „Aufnehmen“ klickst.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Öffnen") { model.openNotificationSettings() }
-                    }
-                }
-            }
         }
         .settingsForm()
+        #if os(macOS)
+        .sheet(isPresented: $showsIcon) {
+            VStack(spacing: 0) {
+                AppIconSettings()
+                Button("Fertig") { showsIcon = false }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.bottom, 18)
+            }
+            .frame(width: 540)
+            .tint(Theme.accent)
+        }
+        #endif
         .onAppear {
             name = model.me?.name ?? AppModel.defaultMyName
             model.refreshPermissions()
         }
         .onDisappear(perform: saveName)
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if let image = AppIconRenderer.shared.picture(model.settings.appIcon, dark: colorScheme == .dark) {
+            Image(platformImage: image).resizable().interpolation(.high)
+                .frame(width: 30, height: 30)
+                .padding(-2)
+                .accessibilityHidden(true)
+        }
     }
 
     private func saveName() {
@@ -215,6 +204,130 @@ struct GeneralSettings: View {
     #endif
 }
 
+// MARK: - Meetings
+
+/// How meetings are recorded, which ones the calendar brings, and how long the recordings stay.
+struct MeetingSettings: View {
+    @Environment(AppModel.self) private var model
+    #if os(macOS)
+    @State private var devices: [AudioInputDevice] = []
+    #endif
+    @State private var storage: Int64 = 0
+
+    var body: some View {
+        @Bindable var settings = model.settings
+        Form {
+            Section {
+                PermissionRow(title: "Mikrofonzugriff", allowed: model.microphoneAllowed, request: { Task { await model.requestMicrophone() } }, pane: "Privacy_Microphone")
+                #if os(macOS)
+                Picker("Mikrofon", selection: $settings.microphoneUID) {
+                    Text(AudioSystem.defaultInputName.map { String(localized: "Systemstandard (\($0))", comment: "microphone: the system's default input, with its name") } ?? String(localized: "Systemstandard")).tag(String?.none)
+                    ForEach(devices) { device in
+                        Text(device.name).tag(Optional(device.uid))
+                    }
+                }
+                Toggle("Ton des Calls aufnehmen", isOn: $settings.captureSystemAudio)
+                    .help("Nimmt alles auf, was der Mac abspielt, getrennt von deinem Mikrofon. So weiß die App sicher, was du gesagt hast und was die anderen. Läuft der Call über die Lautsprecher, landet er auch im Mikrofon; diese doppelten Zeilen lässt die App weg.")
+                Toggle("Live-Transkript zeigen", isOn: $settings.openLiveWindow)
+                #endif
+                Toggle("Aufnahme beenden, wenn das Meeting vorbei ist", isOn: $settings.autoStopRecordings)
+                    #if os(macOS)
+                    .help("Sobald die Call-App weder Mikrofon noch Lautsprecher benutzt, ist der Call vorbei, auch wenn er länger ging als im Kalender. Ohne Call endet die Aufnahme, wenn 10 Minuten niemand etwas sagt. Sie endet dort, wo das Meeting aufgehört hat: Was du danach sagst, kommt nicht hinein.")
+                    #endif
+            } header: {
+                Text("Aufnahme")
+            } footer: {
+                #if os(macOS)
+                Text("Vorbei ist es, wenn der Call aufgelegt ist oder 10 Minuten niemand spricht.", comment: "settings, under the switch that ends a recording when the meeting is over")
+                #else
+                Text("Vorbei ist es, wenn 10 Minuten niemand spricht.", comment: "settings, under the switch that ends a recording when the meeting is over")
+                #endif
+            }
+
+            Section {
+                PermissionRow(title: "Kalenderzugriff", allowed: model.calendarAllowed, request: { Task { await model.requestCalendar() } }, pane: "Privacy_Calendars")
+                PermissionRow(title: "Mitteilungen", allowed: model.notificationsAllowed, request: { Task { await model.requestNotifications() } }, pane: nil)
+                Picker("Erinnerung", selection: reminder) {
+                    Text(String(localized: "Aus", comment: "reminder before a meeting: off")).tag(Double?.none)
+                    Text("Zum Beginn").tag(Optional(0.0))
+                    Text("1 Minute vorher").tag(Optional(60.0))
+                    Text("2 Minuten vorher").tag(Optional(120.0))
+                    Text("5 Minuten vorher").tag(Optional(300.0))
+                }
+                if model.notificationsAllowed == true, !model.persistentAlerts, settings.calendarReminders {
+                    LabeledContent("Erinnerung stehen lassen, bis du klickst") {
+                        Button("Öffnen") { model.openNotificationSettings() }
+                    }
+                    .help("Stell den Stil auf „Dauerhaft“, damit eine Erinnerung stehen bleibt, bis du „Aufnehmen“ klickst.")
+                }
+                #if os(macOS)
+                Toggle("Calls ohne Kalendereintrag erkennen", isOn: $settings.detectCalls)
+                    .onChange(of: settings.detectCalls) { model.configureCallDetection() }
+                    .help("Meldet sich, wenn Zoom, Teams, Webex, Meet im Browser & Co. das Mikrofon benutzen.")
+                #endif
+                Toggle("Nur Meetings, bei denen du dabei bist", isOn: $settings.onlyMyMeetings)
+                    .onChange(of: settings.onlyMyMeetings) { model.refreshCalendar() }
+                    .help("Termine mit Gästen, zu denen du weder eingeladen bist noch selbst eingeladen hast, erscheinen nicht, etwa aus dem geteilten Kalender eines Teams.")
+            } header: {
+                Text("Kalender")
+            } footer: {
+                Text("Andere Termine blendest du in ihrem Menü „…“ aus.", comment: "settings: how to hide calendar meetings one doesn't take part in")
+            }
+
+            if !settings.hiddenMeetings.isEmpty {
+                Section("Ausgeblendet") {
+                    ForEach(settings.hiddenMeetings.reversed()) { item in
+                        HiddenMeetingRow(item: item)
+                    }
+                }
+            }
+
+            Section {
+                Picker("Aufnahmen", selection: $settings.audioRetention) {
+                    ForEach(AudioRetention.allCases) { Text($0.title).tag($0) }
+                }
+                LabeledContent("Belegt") {
+                    HStack {
+                        Text(TimeFormat.fileSize(storage)).foregroundStyle(.secondary)
+                        #if os(macOS)
+                        Button("Im Finder zeigen") {
+                            try? FileManager.default.createDirectory(at: AppPaths.recordings, withIntermediateDirectories: true)
+                            NSWorkspace.shared.activateFileViewerSelecting([AppPaths.recordings])
+                        }
+                        #endif
+                    }
+                }
+            } header: {
+                Text("Speicher")
+            } footer: {
+                Text("Transkripte und Zusammenfassungen bleiben immer erhalten.")
+            }
+        }
+        .settingsForm()
+        .onAppear {
+            #if os(macOS)
+            devices = AudioSystem.inputDevices()
+            #endif
+            model.refreshPermissions()
+            Task.detached {
+                let size = AppPaths.sizeOfRecordings()
+                await MainActor.run { storage = size }
+            }
+        }
+    }
+
+    /// When to remind before a meeting; nil for never.
+    private var reminder: Binding<Double?> {
+        Binding {
+            model.settings.calendarReminders ? model.settings.reminderLead : nil
+        } set: { lead in
+            model.settings.calendarReminders = lead != nil
+            if let lead { model.settings.reminderLead = lead }
+            model.refreshCalendar()
+        }
+    }
+}
+
 /// A meeting series or calendar the user hid, with the way back.
 private struct HiddenMeetingRow: View {
     @Environment(AppModel.self) private var model
@@ -245,6 +358,7 @@ private struct HiddenMeetingRow: View {
     }
 }
 
+/// A permission the app still needs; once given it isn't mentioned again.
 struct PermissionRow: View {
     @Environment(AppModel.self) private var model
     var title: LocalizedStringKey
@@ -253,156 +367,89 @@ struct PermissionRow: View {
     var pane: String?
 
     var body: some View {
-        LabeledContent(title) {
-            switch allowed {
-            case true?:
-                Label("Erlaubt", systemImage: "checkmark.circle.fill").foregroundStyle(.green).labelStyle(.titleAndIcon)
-            case false?:
-                Button("In den Systemeinstellungen erlauben") {
-                    if let pane { model.openPrivacySettings(pane) } else { model.openNotificationSettings() }
+        if allowed != true {
+            LabeledContent(title) {
+                if allowed == false {
+                    Button("In den Systemeinstellungen erlauben") {
+                        if let pane { model.openPrivacySettings(pane) } else { model.openNotificationSettings() }
+                    }
+                } else {
+                    Button("Erlauben", action: request)
                 }
-            case nil:
-                Button("Erlauben", action: request)
             }
         }
     }
 }
 
-// MARK: - Recording
+// MARK: - Recognition
 
-struct RecordingSettings: View {
+/// What turns speech into text, and how the app recognizes voices.
+struct RecognitionSettings: View {
     @Environment(AppModel.self) private var model
-    #if os(macOS)
-    @State private var devices: [AudioInputDevice] = []
-    #endif
-    @State private var storage: Int64 = 0
+    @State private var confirmReset = false
 
     var body: some View {
         @Bindable var settings = model.settings
         Form {
             Section {
-                PermissionRow(title: "Mikrofonzugriff", allowed: model.microphoneAllowed, request: { Task { await model.requestMicrophone() } }, pane: "Privacy_Microphone")
-                #if os(macOS)
-                Picker("Mikrofon", selection: $settings.microphoneUID) {
-                    Text(AudioSystem.defaultInputName.map { String(localized: "Systemstandard (\($0))", comment: "microphone: the system's default input, with its name") } ?? String(localized: "Systemstandard")).tag(String?.none)
-                    ForEach(devices) { device in
-                        Text(device.name).tag(Optional(device.uid))
-                    }
-                }
-                Toggle("Ton des Calls aufnehmen", isOn: $settings.captureSystemAudio)
-                Text("Nimmt alles auf, was der Mac abspielt, getrennt von deinem Mikrofon. So weiß die App sicher, was du gesagt hast und was die anderen. Läuft der Call über die Lautsprecher, landet er auch im Mikrofon; diese doppelten Zeilen lässt die App weg.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #else
-                Text("Leg das \(Platform.deviceName) in die Mitte des Tisches, Bildschirm nach oben. Es nimmt über sein eingebautes Mikrofon den ganzen Raum auf, auch mit gesperrtem Bildschirm, und trennt danach die Stimmen.", comment: "iPhone or iPad")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
-            }
-            Section("Während der Aufnahme") {
-                #if os(macOS)
-                Toggle("Live-Transkript zeigen", isOn: $settings.openLiveWindow)
-                #endif
-                Toggle("Aufnahme beenden, wenn das Meeting vorbei ist", isOn: $settings.autoStopRecordings)
-                #if os(macOS)
-                Text("Sobald die Call-App weder Mikrofon noch Lautsprecher benutzt, ist der Call vorbei, auch wenn er länger ging als im Kalender. Ohne Call endet die Aufnahme, wenn 10 Minuten niemand etwas sagt. Sie endet dort, wo das Meeting aufgehört hat: Was du danach sagst, kommt nicht hinein.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #else
-                Text("Sagt 10 Minuten lang niemand etwas, endet die Aufnahme von selbst, dort, wo zuletzt gesprochen wurde.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
-            }
-            Section("Speicher") {
-                Picker("Aufnahmen", selection: $settings.audioRetention) {
-                    ForEach(AudioRetention.allCases) { Text($0.title).tag($0) }
-                }
-                LabeledContent("Belegt") {
-                    HStack {
-                        Text(TimeFormat.fileSize(storage)).foregroundStyle(.secondary)
-                        #if os(macOS)
-                        Button("Im Finder zeigen") {
-                            try? FileManager.default.createDirectory(at: AppPaths.recordings, withIntermediateDirectories: true)
-                            NSWorkspace.shared.activateFileViewerSelecting([AppPaths.recordings])
-                        }
-                        #endif
-                    }
-                }
-                Text("Transkripte und Zusammenfassungen bleiben immer erhalten; mit der Aufnahme kannst du Stellen nachhören und neu transkribieren.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .settingsForm()
-        .onAppear {
-            #if os(macOS)
-            devices = AudioSystem.inputDevices()
-            #endif
-            model.refreshPermissions()
-            Task.detached {
-                let size = AppPaths.sizeOfRecordings()
-                await MainActor.run { storage = size }
-            }
-        }
-    }
-}
-
-// MARK: - Transcription
-
-struct TranscriptionSettings: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Form {
-            Section {
                 ForEach(TranscriptionModel.allCases) { option in
+                    let chosen = option == settings.transcriptionModel
                     HStack(spacing: 10) {
-                        Image(systemName: option == model.settings.transcriptionModel ? "largecircle.fill.circle" : "circle")
-                            .foregroundStyle(option == model.settings.transcriptionModel ? Color.accentColor : .secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(option.title)
                             Text(option.detail).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if option.isDownloaded {
-                            Text(String(localized: "Geladen", comment: "speech model: its files are downloaded")).font(.caption).foregroundStyle(.secondary)
-                            if option != model.settings.transcriptionModel {
-                                Button("Löschen") { try? option.deleteFiles() }
-                                    .controlSize(.small)
-                            }
+                        if option.isDownloaded, !chosen {
+                            Button("Löschen") { try? option.deleteFiles() }
                         }
+                        Image(systemName: "checkmark")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.accent)
+                            .opacity(chosen ? 1 : 0)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { model.changeTranscriptionModel(option) }
+                    .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+                }
+                if model.engineState != .ready {
+                    LabeledContent("Modelle") { modelState }
                 }
             } header: {
                 Text("Spracherkennung")
             } footer: {
-                #if os(macOS)
-                Text("Parakeet läuft auf der Neural Engine dieses Macs und versteht 25 europäische Sprachen, auch gemischt. Nichts davon geht ins Internet.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #else
-                Text("Parakeet läuft auf der Neural Engine dieses Geräts und versteht 25 europäische Sprachen, auch gemischt. Nichts davon geht ins Internet. Lade das Modell am besten im WLAN.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
+                Text("Läuft ganz auf diesem \(Platform.deviceName), ohne Internet.", comment: "settings, under the speech models: Mac, iPhone or iPad")
             }
-            Section("Status") {
-                LabeledContent("Modelle") {
-                    modelState
+            Section {
+                Picker(selection: $settings.voiceStrictness) {
+                    ForEach(VoiceStrictness.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Text("Automatisch zuordnen")
+                    Text(settings.voiceStrictness.detail)
                 }
+                Toggle("Sicher erkannte Stimmen dazulernen", isOn: $settings.learnVoices)
+                    .help("Eindeutig erkannte Stimmen verfeinern, was die App über eine Person weiß, damit sie sich mit der Zeit verändern darf. Sie zählen nur, wo sie zu einer bestätigten Stimme passen. Bestätigte Zuordnungen lernt die App immer.")
+                Button("Alle Stimmen vergessen …", role: .destructive) { confirmReset = true }
+                    .disabled(model.peopleStats.allSatisfy { $0.voiceSamples == 0 })
+            } header: {
+                Text("Stimmen")
             }
         }
         .settingsForm()
+        .confirmationDialog("Alle Stimmen vergessen?", isPresented: $confirmReset) {
+            Button("Vergessen", role: .destructive) {
+                for stats in model.peopleStats { model.forgetVoice(of: stats.person) }
+            }
+        } message: {
+            Text("Die Personen und ihre Zuordnungen bleiben, aber die App erkennt niemanden mehr an der Stimme, bis sie neu gelernt hat.")
+        }
     }
 
     @ViewBuilder
     private var modelState: some View {
         switch model.engineState {
         case .ready:
-            Label("Bereit", systemImage: "checkmark.circle.fill").foregroundStyle(.green).labelStyle(.titleAndIcon)
+            EmptyView()
         case .preparing(let step, let fraction):
             HStack {
                 ProgressView(value: fraction).frame(width: 120)
@@ -410,7 +457,7 @@ struct TranscriptionSettings: View {
             }
         case .failed(let message):
             HStack {
-                Text(message).font(.caption).foregroundStyle(.orange).lineLimit(2)
+                Text(message).font(.caption).foregroundStyle(Theme.warning).lineLimit(2)
                 Button("Erneut laden") { model.prepareEngine() }
             }
         case .idle:
@@ -419,9 +466,10 @@ struct TranscriptionSettings: View {
     }
 }
 
-// MARK: - AI
+// MARK: - Summary
 
-struct AISettings: View {
+/// Who writes the summaries, in which language, and the keys.
+struct SummarySettings: View {
     @Environment(AppModel.self) private var model
     @State private var editing: ProviderKind?
     @State private var draftKey = ""
@@ -432,14 +480,7 @@ struct AISettings: View {
         @Bindable var settings = model.settings
         Form {
             Section {
-                Toggle(isOn: $settings.autoSummarize) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Automatisch zusammenfassen")
-                        Text(settings.autoSummarize ? "Sobald ein Transkript fertig ist." : "Aus · im Meeting per Klick auf „Erstellen“.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Toggle("Automatisch zusammenfassen", isOn: $settings.autoSummarize)
                 Picker("Anbieter", selection: $settings.summaryProvider) {
                     Text(String(localized: "Keiner", comment: "summary provider: none")).tag(ProviderKind?.none)
                     ForEach(ProviderKind.allCases.filter { model.isConfigured($0) || settings.summaryProvider == $0 }) { kind in
@@ -461,33 +502,24 @@ struct AISettings: View {
                 }
             }
 
-            Section("Anbieter") {
+            Section {
                 ForEach([ProviderKind.anthropic, .openAI, .google]) { kind in
                     providerRow(kind)
                 }
                 #if os(macOS)
                 ollamaRow
                 #endif
-            }
-
-            Section {
+            } header: {
+                Text("Anbieter")
+            } footer: {
                 #if os(macOS)
-                Label("API-Keys liegen im macOS-Schlüsselbund. Für eine Zusammenfassung geht nur der Text des Transkripts an den Anbieter – mit Ollama verlässt nichts deinen Mac.", systemImage: "key")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("An den Anbieter geht nur der Text des Transkripts, mit Ollama verlässt nichts deinen Mac.")
                 #else
-                Label("API-Keys liegen im Schlüsselbund dieses Geräts. Für eine Zusammenfassung geht nur der Text des Transkripts an den Anbieter.", systemImage: "key")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("An den Anbieter geht nur der Text des Transkripts.")
                 #endif
             }
         }
-        #if os(macOS)
-        .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
-        #else
         .settingsForm()
-        #endif
         .onAppear { ollamaURL = model.settings.ollamaURL }
     }
 
@@ -535,19 +567,15 @@ struct AISettings: View {
         case .checking:
             Text("Wird geprüft …").font(.caption).foregroundStyle(.secondary)
         case .connected:
-            HStack(spacing: 5) {
-                Circle().fill(.green).frame(width: 6, height: 6)
-                Text(kind == .ollama ? "Verbunden · \(Self.models(model.providerModels[kind]?.count ?? 0))" : "Verbunden · \(masked(kind))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Text(kind == .ollama ? "Verbunden · \(Self.models(model.providerModels[kind]?.count ?? 0))" : "Verbunden · \(masked(kind))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         case .failed(let message):
-            Text(message).font(.caption).foregroundStyle(.orange).lineLimit(2)
+            Text(message).font(.caption).foregroundStyle(Theme.warning).lineLimit(2)
         }
     }
 
     private var ollamaRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ollama")
@@ -561,10 +589,7 @@ struct AISettings: View {
                     .onSubmit { Task { await model.connectOllama(url: ollamaURL) } }
                 Button("Verbinden") { Task { await model.connectOllama(url: ollamaURL) } }
             }
-            Text("Lokale Modelle, ganz ohne Internet. Lange Meetings werden in Teilen zusammengefasst.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+            .help("Lokale Modelle, ganz ohne Internet. Lange Meetings werden in Teilen zusammengefasst.")
     }
 
     static func models(_ count: Int) -> String {
@@ -586,46 +611,6 @@ struct AISettings: View {
         Task {
             if await model.saveKey(draftKey, for: kind) { editing = nil }
             saving = false
-        }
-    }
-}
-
-// MARK: - Voices
-
-struct VoiceSettings: View {
-    @Environment(AppModel.self) private var model
-    @State private var confirmReset = false
-
-    var body: some View {
-        @Bindable var settings = model.settings
-        Form {
-            Section {
-                Toggle(isOn: $settings.learnVoices) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sicher erkannte Stimmen dazulernen")
-                        Text("Eindeutig erkannte Stimmen verfeinern, was die App über eine Person weiß, damit sie sich mit der Zeit verändern darf. Sie zählen nur, wo sie zu einer bestätigten Stimme passen. Bestätigte Zuordnungen lernt die App immer.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Picker("Automatisch zuordnen", selection: $settings.voiceStrictness) {
-                    ForEach(VoiceStrictness.allCases) { Text($0.title).tag($0) }
-                }
-                Text(settings.voiceStrictness.detail).font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Stimmbibliothek") {
-                LabeledContent("Personen", value: "\(model.peopleStats.count)")
-                LabeledContent("Stimmproben", value: "\(model.peopleStats.reduce(0) { $0 + $1.voiceSamples })")
-                Button("Alle Stimmen vergessen …", role: .destructive) { confirmReset = true }
-            }
-        }
-        .settingsForm()
-        .confirmationDialog("Alle Stimmen vergessen?", isPresented: $confirmReset) {
-            Button("Vergessen", role: .destructive) {
-                for stats in model.peopleStats { model.forgetVoice(of: stats.person) }
-            }
-        } message: {
-            Text("Die Personen und ihre Zuordnungen bleiben, aber die App erkennt niemanden mehr an der Stimme, bis sie neu gelernt hat.")
         }
     }
 }

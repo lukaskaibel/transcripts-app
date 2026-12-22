@@ -113,10 +113,6 @@ struct MeetingScreen: View {
                     draftTitle = detail?.meeting.title ?? ""
                     renaming = true
                 }
-                if let detail, detail.speakersSettled, !detail.speakers.isEmpty {
-                    Button(String(localized: "Stimmen …", comment: "menu: everyone who spoke in the meeting, to name or change them"), systemImage: "person.wave.2") { showsVoices = true }
-                }
-                Divider()
                 MeetingMenuItems(meetingId: meetingId) { deleting = true }
             } label: {
                 Image(systemName: "ellipsis")
@@ -172,9 +168,12 @@ struct MobilePlayerBar: View {
             }
         }
         .padding(.horizontal, 18)
-        .padding(.top, 8)
-        .background(.bar)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.rowSeparator).frame(height: 1) }
+        .padding(.top, 12)
+        .padding(.bottom, 2)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .frame(maxWidth: 560)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
     }
 
     private func playerButton(_ systemName: String, label: Text, action: @escaping () -> Void) -> some View {

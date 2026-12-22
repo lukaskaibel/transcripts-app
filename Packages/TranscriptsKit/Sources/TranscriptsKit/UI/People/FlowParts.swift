@@ -7,6 +7,8 @@ import SwiftUI
 struct FlowPanel: ViewModifier {
     /// A list of people to search, which scrolls by itself.
     var isLarge = false
+    /// On the Mac; more for a panel with lists.
+    var width: CGFloat = 350
     #if os(iOS)
     @State private var height: CGFloat = 360
     #endif
@@ -36,12 +38,61 @@ struct FlowPanel: ViewModifier {
         content
             .padding(Platform.isMobile ? 20 : 18)
             #if os(macOS)
-            .frame(width: 350)
+            .frame(width: width)
             #else
             .padding(.top, 6)
             #endif
             .font(.ui)
             .foregroundStyle(Theme.text)
+    }
+}
+
+/// One of the answers under a question, a capsule as wide as the others beside it; the one the app expects is filled.
+struct AnswerButton: View {
+    var title: String
+    var id: String
+    var isMain = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font((Platform.isMobile ? Font.callout : .system(size: 13.5)).weight(isMain ? .semibold : .medium))
+                .foregroundStyle(isMain ? Theme.onColor : Theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity)
+                .frame(height: Platform.isMobile ? 50 : 34)
+                .background(Capsule().fill(isMain ? Theme.accentFill : Theme.text.opacity(0.08)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PlainPressStyle())
+        .accessibilityIdentifier(id)
+        .debugFrame(id)
+    }
+}
+
+/// The end of a panel's questions.
+struct FlowDone: View {
+    var title: String
+    var message: String
+    var close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "checkmark.circle").font(.system(size: 34, weight: .light)).foregroundStyle(Theme.text)
+            Text(title).font(Platform.isMobile ? .headline : .system(size: 15, weight: .semibold))
+            Text(message).font(Platform.isMobile ? .subheadline : .ui).foregroundStyle(Theme.textSecondary)
+            Button("Fertig", action: close)
+                .buttonStyle(PrimaryButtonStyle())
+                .keyboardShortcut(.defaultAction)
+                .padding(.top, 6)
+                .accessibilityIdentifier("voices.done")
+        }
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
     }
 }
 

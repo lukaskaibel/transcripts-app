@@ -76,7 +76,7 @@ struct JoinMeetingsSheet: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, Platform.isMobile ? 9 : 7)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? Theme.selectionFill : .clear))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? Theme.text.opacity(0.05) : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainPressStyle())

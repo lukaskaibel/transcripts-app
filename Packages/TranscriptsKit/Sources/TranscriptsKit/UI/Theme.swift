@@ -28,10 +28,6 @@ enum Theme {
 
     static let popover = Color(light: 0xFFFFFF, dark: 0x2A2A2C)
     static let popoverBorder = Color(light: 0xDDDEE3, dark: 0x3A3A3D)
-    static let popoverSelected = Color(light: 0xEEEFF2, dark: 0x38383B)
-    /// The row the keyboard is on, in a list inside a popover.
-    static let popoverActiveRow = Color(light: 0xF7F8FA, dark: 0x323235)
-    static let keycapBorder = Color(light: 0xD0D2D8, dark: 0x4A4A4E)
     /// Behind a small icon or avatar under the pointer.
     static let noticeFill = Color(light: 0xFBF6EC, dark: 0x2A2216)
     static let noticeText = Color(light: 0x7A4E0E, dark: 0xE5C48B)
@@ -53,6 +49,8 @@ enum Theme {
     static let recordingFill = Color(hex: 0xC93C3C)
     static let barOff = Color(light: 0xD5D7DC, dark: 0x3A3E46)
     static let segmentActive = Color(light: 0xFFFFFF, dark: 0x3A3A3D)
+    /// Behind the white knob of a switch that is on.
+    static let switchOn = Color(light: 0x1A1B1E, dark: 0x7C818A)
     static let onColor = Color(light: 0xFFFFFF, dark: 0x111214)
     static let scrim = Color(light: 0x14161A, dark: 0x000000).opacity(0.4)
     static let shadow = Color(platformColor: .dynamic { isDark in
@@ -71,16 +69,6 @@ enum Theme {
         Color(hex: 0x5AB0D8), Color(hex: 0xD98BC4), Color(hex: 0xC792EA),
     ]
     static let meColor = Color(hex: 0xB4B8C0)
-    /// Lines in question while reviewing a voice, one colour for each group of them: dark enough on a white page for
-    /// bold text, bright on a dark one.
-    static let doubtColors: [Color] = [
-        Color(light: 0xC2620A, dark: 0xF2A14A),
-        Color(light: 0x0F8577, dark: 0x4FD1BE),
-        Color(light: 0xC23B7A, dark: 0xF27DB4),
-        Color(light: 0x6E4BD8, dark: 0xB59BFF),
-    ]
-    /// Lines the app moved to a speaker.
-    static let movedColor = Color(light: 0x2C6FD1, dark: 0x6FA8FF)
 
     static func color(for name: String) -> Color {
         let hash = name.lowercased().unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }

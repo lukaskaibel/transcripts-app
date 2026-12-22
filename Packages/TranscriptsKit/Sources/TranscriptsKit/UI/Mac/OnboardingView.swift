@@ -30,7 +30,6 @@ struct OnboardingView: View {
 
                     VStack(spacing: 0) {
                         nameStep
-                        divider
                         step(
                             title: "Mikrofon",
                             detail: "Für deine eigene Stimme.",
@@ -38,7 +37,6 @@ struct OnboardingView: View {
                             action: ("Erlauben", { Task { await model.requestMicrophone() } }),
                             settingsPane: "Privacy_Microphone"
                         )
-                        divider
                         step(
                             title: "Systemaudio",
                             detail: "Für die Stimmen im Call. macOS fragt beim ersten Aufnehmen, ob die App den Ton des Macs aufnehmen darf.",
@@ -47,7 +45,6 @@ struct OnboardingView: View {
                             settingsPane: nil,
                             info: "Beim ersten Aufnehmen"
                         )
-                        divider
                         step(
                             title: "Kalender",
                             detail: "Benennt Meetings, kennt die Teilnehmer und erinnert dich ans Aufnehmen.",
@@ -55,7 +52,6 @@ struct OnboardingView: View {
                             action: ("Erlauben", { Task { await model.requestCalendar() } }),
                             settingsPane: "Privacy_Calendars"
                         )
-                        divider
                         step(
                             title: "Mitteilungen",
                             detail: "Für „Meeting beginnt – Aufnehmen?“. Stelle in den Systemeinstellungen den Stil „Dauerhaft“ ein, dann bleibt die Mitteilung stehen, bis du klickst.",
@@ -63,14 +59,12 @@ struct OnboardingView: View {
                             action: ("Erlauben", { Task { await model.requestNotifications() } }),
                             settingsPane: nil
                         )
-                        divider
                         modelStep
                     }
-                    .cardStyle()
                     .padding(.top, 24)
 
                     HStack {
-                        Text("Zusammenfassungen richtest du später in den Einstellungen unter KI ein.")
+                        Text("Zusammenfassungen richtest du später in den Einstellungen unter Zusammenfassung ein.")
                             .font(.small)
                             .foregroundStyle(Theme.textTertiary)
                         Spacer()
@@ -101,10 +95,6 @@ struct OnboardingView: View {
         }
     }
 
-    private var divider: some View {
-        Rectangle().fill(Theme.rowSeparator).frame(height: 1).padding(.leading, 16)
-    }
-
     private var nameStep: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
@@ -117,7 +107,7 @@ struct OnboardingView: View {
                 .frame(width: 200)
                 .onSubmit(saveName)
         }
-        .padding(16)
+        .padding(.vertical, 14)
     }
 
     private func saveName() {
@@ -137,9 +127,9 @@ struct OnboardingView: View {
             if let info {
                 Text(info).font(.small).foregroundStyle(Theme.textTertiary)
             } else if state == true {
-                Label("Erlaubt", systemImage: "checkmark.circle.fill")
+                Label("Erlaubt", systemImage: "checkmark")
                     .font(.smallMedium)
-                    .foregroundStyle(Theme.positive)
+                    .foregroundStyle(Theme.text)
             } else if state == false {
                 Button("Systemeinstellungen") {
                     if let settingsPane { model.openPrivacySettings(settingsPane) } else { model.openNotificationSettings() }
@@ -149,7 +139,7 @@ struct OnboardingView: View {
                 Button(action.0, action: action.1).buttonStyle(SecondaryButtonStyle())
             }
         }
-        .padding(16)
+        .padding(.vertical, 14)
     }
 
     private var modelStep: some View {
@@ -174,7 +164,7 @@ struct OnboardingView: View {
             Spacer(minLength: 16)
             switch model.engineState {
             case .ready:
-                Label("Geladen", systemImage: "checkmark.circle.fill").font(.smallMedium).foregroundStyle(Theme.positive)
+                Label("Geladen", systemImage: "checkmark").font(.smallMedium).foregroundStyle(Theme.text)
             case .preparing:
                 ProgressView().controlSize(.small)
             default:
@@ -182,7 +172,7 @@ struct OnboardingView: View {
                     .buttonStyle(SecondaryButtonStyle())
             }
         }
-        .padding(16)
+        .padding(.vertical, 14)
     }
 }
 #endif

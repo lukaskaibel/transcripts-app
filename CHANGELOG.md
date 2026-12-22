@@ -8,9 +8,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
-- **A dictaphone as the app icon, and Settings › App-Icon to make it yours.** The icon is a black dictaphone with a
+- **A dictaphone as the app icon, and Settings › General › App Icon to make it yours.** The icon is a black dictaphone with a
   silver speaker grille and a red record button, standing on warm stone, light or dark with the system and tinted or
-  clear as the system shows icons. On the Mac, Settings › App-Icon lets you choose the body, the speaker grille, the
+  clear as the system shows icons. On the Mac, the settings let you choose the body, the speaker grille, the
   record button and the background, from swatches or any colour, or start from a preset (silver, titanium, white,
   midnight); the Dock shows your dictaphone while the app runs, in light or dark with your Mac. On iPhone and iPad
   the presets are icons of their own for the Home Screen. It replaces the speech bubble and the light, dark and indigo
@@ -69,6 +69,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The quiet look everywhere.** The places the new design had not reached yet follow it now. A person has a page like a
+  meeting: the circle, the name, one sentence about their voice, their meetings; *How They Sound* opens the voice as a
+  picture with one question at a time instead of bars, warnings and sample lists. *Who's Speaking?* is a small panel with
+  a line, a play button and *Yes* or *No*. The people page is a list of people with one card for the voices without a
+  name. Search is a field and a list. The panel of a planned meeting is its time, title, guests and one large button. The
+  menus of meetings and people are a third shorter, and the ones on iPhone and iPad are the same. Settings are four pages
+  instead of eight (General, Meetings, Recognition, Summary), each option with one line of explanation or none.
 - **The menu bar is quieter while you record.** A small red dot and the time, instead of a large record symbol. Its
   menu shows only the recording, with the same controls as the bar at the bottom of the window: the time, the sound,
   pause, marker and stop. A click on the meeting's title opens the live transcript. The last words, the last meetings

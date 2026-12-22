@@ -128,7 +128,7 @@ extension AppModel {
     public func generateSummary(_ meetingId: String) async {
         guard !summarizing.contains(meetingId) else { return }
         guard let (provider, model) = summaryProvider() else {
-            showToast(String(localized: "Kein KI-Modell eingerichtet"), String(localized: "Hinterlege in den Einstellungen unter KI einen API-Key oder verbinde Ollama."), isError: true)
+            showToast(String(localized: "Kein KI-Modell eingerichtet"), String(localized: "Hinterlege in den Einstellungen unter Zusammenfassung einen API-Key oder verbinde Ollama."), isError: true)
             return
         }
         guard let detail = try? database.detail(of: meetingId), !detail.segments.isEmpty else {

@@ -97,7 +97,8 @@ struct MeetingLine: View {
     @Binding var anchor: CGRect?
     /// Each speaker's lines grouped by voice, worked out in the background whenever the lines change.
     @State private var voiceGroups: [String: [SpeakerVoices.Group]] = [:]
-    @State private var reviewing: MeetingSpeaker?
+    /// The speaker whose doubtful lines the panel asks about, instead of listing everyone.
+    @State private var reviewing: String?
     @State private var doubtsFrame = CGRect.zero
 
     private static let space = "meeting.line"
@@ -117,12 +118,13 @@ struct MeetingLine: View {
             if !doubts.isEmpty {
                 Button {
                     anchor = doubtsFrame
+                    // With one voice in doubt there is nothing to pick from.
+                    reviewing = doubts.count == 1 ? doubts.keys.first : nil
                     showsVoices = true
                 } label: {
-                    // Orange for a voice in question; lines the app moved are only for the record.
                     Image(systemName: "info.circle")
                         .font(.system(size: Platform.isMobile ? 16 : 13))
-                        .foregroundStyle(doubts.values.allSatisfy(\.voices.isEmpty) ? Theme.textTertiary : Theme.warning)
+                        .foregroundStyle(Theme.textTertiary)
                         .contentShape(Rectangle().inset(by: -8))
                 }
                 .buttonStyle(PlainPressStyle())
@@ -135,17 +137,7 @@ struct MeetingLine: View {
         .debugFrame("meeting.line")
         .coordinateSpace(.named(Self.space))
         .popover(isPresented: panel, attachmentAnchor: .rect(anchor.map { .rect($0) } ?? .bounds), arrowEdge: .bottom) {
-            VoicesFlow(meetingId: detail.meeting.id, start: naming ? .next : .list, doubts: doubts) { speaker in
-                close()
-                // One panel at a time: the review opens once the list is gone.
-                Task {
-                    try? await Task.sleep(for: .milliseconds(Platform.isMobile ? 600 : 250))
-                    reviewing = speaker
-                }
-            }
-        }
-        .sheet(item: $reviewing) { speaker in
-            VoiceReviewSheet(detail: detail, speaker: speaker, doubts: doubts[speaker.key] ?? SpeakerDoubts())
+            VoicesPanel(detail: detail, naming: naming, doubts: doubts, reviewing: reviewing, close: close)
         }
         .task(id: linesSignature) {
             let segments = detail.segments
@@ -172,6 +164,7 @@ struct MeetingLine: View {
 
     private func close() {
         showsVoices = false
+        reviewing = nil
         anchor = nil
         if naming { model.overlay = nil }
     }
@@ -234,6 +227,24 @@ struct MeetingLine: View {
         let grouped = Set(doubts.voices.flatMap(\.lines).compactMap(\.id))
         doubts.moved = detail.segments.filter { $0.speakerKey == speaker.key && $0.placement == .app && !grouped.contains($0.id ?? -1) }
         return doubts
+    }
+}
+
+/// The panel under the meeting's title: everyone who spoke, or the question about one speaker's lines in doubt.
+private struct VoicesPanel: View {
+    let detail: MeetingDetail
+    /// The voices without a name are asked about instead.
+    var naming: Bool
+    var doubts: [String: SpeakerDoubts]
+    @State var reviewing: String?
+    var close: () -> Void
+
+    var body: some View {
+        if let reviewing, let speaker = detail.speaker(for: reviewing) {
+            VoiceReviewPanel(detail: detail, speaker: speaker, doubts: doubts[speaker.key] ?? SpeakerDoubts(), back: { self.reviewing = nil }, close: close)
+        } else {
+            VoicesFlow(meetingId: detail.meeting.id, start: naming ? .next : .list, doubts: doubts) { reviewing = $0.key }
+        }
     }
 }
 

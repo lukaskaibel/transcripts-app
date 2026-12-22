@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// The actions on a meeting, shared by the list's context menu and the detail's "more" menu.
+/// The actions on a meeting, shared by the list's context menu and the page's "…" menu. What the page itself does
+/// (naming voices, copying the summary or the transcript) isn't said again here.
 struct MeetingMenuItems: View {
     @Environment(AppModel.self) private var model
     var meetingId: String
+    /// On the Mac's page the share button beside the menu copies the meeting.
+    var offersCopy = true
     var onDelete: () -> Void
 
     var body: some View {
@@ -18,44 +21,36 @@ struct MeetingMenuItems: View {
                 model.overlay = .joining(meetingId: meetingId)
             }
             .disabled(model.joinCandidates(for: meetingId).isEmpty)
-            Divider()
         }
-        Button("Zusammenfassung erstellen", systemImage: "sparkle") {
-            Task { await model.generateSummary(meetingId) }
-        }
-        .disabled(!ready || !model.summaryProviderReady || model.isSummarizing(meetingId))
         Button("Neu transkribieren", systemImage: "arrow.clockwise") { model.reprocess(meetingId) }
             .disabled(row?.meeting.status == .recording || model.processingMeetingId == meetingId)
         Divider()
-        Button("Zusammenfassung kopieren", systemImage: "text.quote") { model.copySummary(of: meetingId) }
-            .disabled(row?.hasSummary != true)
-        Button("Aufgaben kopieren", systemImage: "checklist") { model.copyTasks(of: meetingId) }
-            .disabled(row?.actionItems.isEmpty != false)
-        Button("Transkript kopieren", systemImage: "text.alignleft") { model.copyTranscript(of: meetingId) }
-            .disabled(!ready)
-        Button("Als Markdown kopieren", systemImage: "doc.on.doc") {
-            if let detail = try? model.database.detail(of: meetingId) {
-                model.copyToClipboard(model.markdown(for: detail), toast: String(localized: "Meeting kopiert", comment: "toast: the whole meeting was copied as Markdown"))
+        if offersCopy {
+            Button(String(localized: "Meeting kopieren", comment: "menu: copy the whole meeting as text"), systemImage: "doc.on.doc") {
+                if let detail = try? model.database.detail(of: meetingId) { model.copyMeeting(detail) }
             }
+            .disabled(!ready)
         }
-        .disabled(!ready)
         #if os(macOS)
-        Button("Exportieren …", systemImage: "square.and.arrow.up") {
-            if let detail = try? model.database.detail(of: meetingId) { model.exportMarkdown(detail) }
-        }
-        .disabled(!ready)
         Button("Aufnahme im Finder zeigen", systemImage: "folder") { model.revealAudio(meetingId) }
         #else
         if ready, let row {
             ShareLink(item: MeetingExport(meetingId: meetingId, title: row.meeting.title, model: model),
                       preview: SharePreview(row.meeting.title)) {
-                Label("Exportieren …", systemImage: "square.and.arrow.up")
+                Label(String(localized: "Teilen …", comment: "menu: share the meeting as a file"), systemImage: "square.and.arrow.up")
             }
         }
         #endif
         Divider()
         Button("Löschen …", systemImage: "trash", role: .destructive, action: onDelete)
             .disabled(row?.meeting.status == .recording)
+    }
+}
+
+extension AppModel {
+    /// The whole meeting as text, summary and transcript.
+    func copyMeeting(_ detail: MeetingDetail) {
+        copyToClipboard(markdown(for: detail), toast: String(localized: "Meeting kopiert", comment: "toast: the whole meeting was copied as Markdown"))
     }
 }
 
