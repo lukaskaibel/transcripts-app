@@ -75,7 +75,7 @@ All notable changes to this project are recorded here. The format follows
   a line, a play button and *Yes* or *No*. The people page is a list of people with one card for the voices without a
   name. Search is a field and a list. The panel of a planned meeting is its time, title, guests and one large button. The
   menus of meetings and people are a third shorter, and the ones on iPhone and iPad are the same. Settings are four pages
-  instead of eight (General, Meetings, Recognition, Summary), each option with one line of explanation or none.
+  instead of six (General, Meetings, Recognition, Summary), each option with one line of explanation or none.
 - **The menu bar is quieter while you record.** A small red dot and the time, instead of a large record symbol. Its
   menu shows only the recording, with the same controls as the bar at the bottom of the window: the time, the sound,
   pause, marker and stop. A click on the meeting's title opens the live transcript. The last words, the last meetings
