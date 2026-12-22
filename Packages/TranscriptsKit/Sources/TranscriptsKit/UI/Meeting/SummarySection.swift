@@ -84,7 +84,7 @@ struct SummarySection: View {
                 .buttonStyle(PrimaryButtonStyle())
         } else {
             Button("Einrichten …") {
-                model.request(.settings(.ai))
+                model.request(.settings(.summary))
             }
             .buttonStyle(SecondaryButtonStyle())
         }
@@ -193,8 +193,8 @@ struct ModelMenu: View {
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.control))
-            .contentShape(Rectangle())
+            .background(Capsule().fill(Theme.control))
+            .contentShape(Capsule())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

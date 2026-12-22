@@ -147,7 +147,7 @@ the device; only the transcript text goes to the summary service you choose.
 - **Shared views.** *Name Voices*, the people, the summary and the settings are the Mac's own views, laid out for a
   narrow screen, so a change shows on every device. A meeting switches between *Summary* and *Transcript* under its
   title, and the recording screen has the time, the sound and the buttons at the bottom, as in Voice Memos. Settings ›
-  App-Icon offers the dictaphone in silver, titanium, white and midnight for the Home Screen.
+  General › App Icon offers the dictaphone in silver, titanium, white and midnight for the Home Screen.
 
 - **The same meetings everywhere.** With Settings › General › iCloud on, meetings, people and the voices the app
   learned are the same on your Mac, iPhone and iPad, and the recordings too if you like: record on the phone, read on the
@@ -185,7 +185,7 @@ Summaries use Anthropic, OpenAI or Google (Ollama runs on the Mac only).
 - **Keeps an archive you can search.** Meetings grouped by day, full-text search through every transcript, playback
   from any line, Markdown export, and import of audio or video files (voice memos, Zoom recordings, a meeting recorded
   in a room).
-- **Native.** Swift and SwiftUI, light and dark. The icon is a dictaphone, and Settings › App-Icon makes it yours:
+- **Native.** Swift and SwiftUI, light and dark. The icon is a dictaphone, and Settings › General › App Icon makes it yours:
   pick the body, the speaker grille, the record button and the background, or start from a preset, and the Dock shows
   your dictaphone while the app runs. Apple silicon only.
 
@@ -204,7 +204,7 @@ Summaries use Anthropic, OpenAI or Google (Ollama runs on the Mac only).
    the same person sounding different (another microphone) or, if it sounds clearly unlike the first, perhaps someone
    else under their name, which the person's page points out. Small groups that fit nothing are strays (a cough,
    crosstalk, a line of someone else) and don't count. A clear match with one of a known person's voices is named
-   automatically; a weaker one becomes a suggestion. How bold the app is can be set in Settings › Voices (*Cautious*,
+   automatically; a weaker one becomes a suggestion. How bold the app is can be set in Settings › Recognition (*Cautious*,
    *Balanced*, *Generous*).
 4. **Names from the conversation.** Introductions, people addressed by name, "thanks, Jonas" and the calendar's
    invitees become suggestions, in all ten interface languages, including names that change when someone is called by
@@ -240,7 +240,7 @@ languages. Recognising voices works on the sound of a voice, whatever the langua
 
 Everything follows the language: the interface with its plural forms and quotation marks, dates and numbers in your
 region's format, the names spotted in the conversation, and the summary, which is written in the meeting's language or
-the one you choose in Settings › AI. On a Mac set to another language the interface is in English; meetings in
+the one you choose in Settings › Summary. On a Mac set to another language the interface is in English; meetings in
 Parakeet's fifteen other languages are still transcribed, just less reliably.
 
 ## Getting started
@@ -259,7 +259,7 @@ open Transcripts.xcodeproj
 3. The first window walks you through the rest: your name, microphone, calendar and notifications. It also downloads
    the speech models once (about 700 MB, to `~/Library/Application Support/FluidAudio/Models`). macOS asks for
    *system audio recording* the first time you record.
-4. For summaries, open Settings › AI and enter an API key, or point it at Ollama.
+4. For summaries, open Settings › Summary and enter an API key, or point it at Ollama.
 5. For iCloud sync between your devices, add `TR_ICLOUD = YES` to `Config/Local.xcconfig`. Xcode's automatic signing
    then adds iCloud (CloudKit) and push notifications to your App ID and creates the container `iCloud.<bundle id>`
    (on the command line: `xcodebuild -allowProvisioningUpdates`). Without it the app builds without iCloud and doesn't
@@ -365,7 +365,7 @@ Packages/TranscriptsKit/      Everything else, as a Swift package
     UI/Mac/                   The Mac's window, menu bar and command palette
     UI/iOS/                   iPhone and iPad: tabs and the iPad's sidebar, the screens around the shared views
     Support/                  Paths, formatting, the languages the app speaks
-    AppIconPasses/            The app icon's grey passes that Settings › App-Icon colours (Tools/AppIcon/make.sh)
+    AppIconPasses/            The app icon's grey passes that Settings › General › App Icon colours (Tools/AppIcon/make.sh)
   Sources/transcripts-cli/    The pipeline on the command line
   Tests/TranscriptsKitTests/
 Packages/Vendor/FluidAudio/   FluidAudio, vendored (see below)
@@ -388,7 +388,7 @@ lays them out, `Tools/iphone-images.sh` takes the iPhone's screens in the simula
 
 The app icon is drawn by `Tools/AppIcon/dictaphone.py`. After changing it, run the script below: it writes
 `Transcripts/AppIcon.icon` and the presets' icons (`AppIcon-*.icon`, alternate icons on iPhone and iPad), renders, with
-Icon Composer's `ictool`, the grey passes that Settings › App-Icon colours in any colours, and the pictures of the icon
+Icon Composer's `ictool`, the grey passes that Settings › General › App Icon colours in any colours, and the pictures of the icon
 (it needs Python 3 with NumPy and Pillow, and `brew install librsvg`):
 
 ```bash

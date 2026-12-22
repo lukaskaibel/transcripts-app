@@ -32,7 +32,7 @@ struct SettingsScreen: View {
             .navigationTitle(String(localized: "Einstellungen"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: AppModel.SettingsTab.self) { tab in
-                page(tab)
+                SettingsPage(tab: tab)
                     .navigationTitle(tab.title)
                     .navigationBarTitleDisplayMode(.inline)
             }
@@ -46,18 +46,6 @@ struct SettingsScreen: View {
         .tint(Theme.accent)
         .onAppear {
             if let start, path.isEmpty { path = [start] }
-        }
-    }
-
-    @ViewBuilder
-    private func page(_ tab: AppModel.SettingsTab) -> some View {
-        switch tab {
-        case .general: GeneralSettings()
-        case .recording: RecordingSettings()
-        case .transcription: TranscriptionSettings()
-        case .ai: AISettings()
-        case .voices: VoiceSettings()
-        case .icon: AppIconSettings()
         }
     }
 

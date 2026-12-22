@@ -24,7 +24,6 @@ struct MobileOnboarding: View {
 
                 VStack(spacing: 0) {
                     nameStep
-                    divider
                     step(
                         title: String(localized: "Mikrofon"),
                         detail: String(localized: "Für alle Stimmen im Raum."),
@@ -32,7 +31,6 @@ struct MobileOnboarding: View {
                         request: { Task { await model.requestMicrophone() } },
                         pane: "Privacy_Microphone"
                     )
-                    divider
                     step(
                         title: String(localized: "Kalender"),
                         detail: String(localized: "Benennt Meetings, kennt die Teilnehmer und erinnert dich ans Aufnehmen."),
@@ -40,7 +38,6 @@ struct MobileOnboarding: View {
                         request: { Task { await model.requestCalendar() } },
                         pane: "Privacy_Calendars"
                     )
-                    divider
                     step(
                         title: String(localized: "Mitteilungen"),
                         detail: String(localized: "Für „Meeting beginnt – Aufnehmen?“."),
@@ -48,14 +45,11 @@ struct MobileOnboarding: View {
                         request: { Task { await model.requestNotifications() } },
                         pane: nil
                     )
-                    divider
                     modelStep
                     if model.iCloudAvailable {
-                        divider
                         iCloudStep
                     }
                 }
-                .cardStyle(radius: 16)
                 .padding(.top, 24)
 
                 Button {
@@ -69,7 +63,7 @@ struct MobileOnboarding: View {
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 .padding(.top, 24)
                 .accessibilityIdentifier("onboarding.start")
-                Text("Zusammenfassungen richtest du später in den Einstellungen unter KI ein.")
+                Text("Zusammenfassungen richtest du später in den Einstellungen unter Zusammenfassung ein.")
                     .font(.small)
                     .foregroundStyle(Theme.textTertiary)
                     .frame(maxWidth: .infinity)
@@ -106,10 +100,6 @@ struct MobileOnboarding: View {
         .accessibilityHidden(true)
     }
 
-    private var divider: some View {
-        Rectangle().fill(Theme.rowSeparator).frame(height: 1).padding(.leading, 16)
-    }
-
     private var nameStep: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
@@ -128,7 +118,7 @@ struct MobileOnboarding: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.control))
                 .accessibilityIdentifier("onboarding.name")
         }
-        .padding(16)
+        .padding(.vertical, 14)
     }
 
     private func saveName() {
@@ -146,10 +136,10 @@ struct MobileOnboarding: View {
             }
             Spacer(minLength: 12)
             if state == true {
-                Label("Erlaubt", systemImage: "checkmark.circle.fill")
+                Label("Erlaubt", systemImage: "checkmark")
                     .labelStyle(.iconOnly)
                     .font(.title3)
-                    .foregroundStyle(Theme.positive)
+                    .foregroundStyle(Theme.text)
                     .accessibilityLabel(Text("\(title): erlaubt"))
             } else if state == false {
                 Button("Einstellungen") {
@@ -162,7 +152,7 @@ struct MobileOnboarding: View {
                     .accessibilityLabel(Text("\(title) erlauben"))
             }
         }
-        .padding(16)
+        .padding(.vertical, 14)
     }
 
     private var iCloudStep: some View {
@@ -175,8 +165,8 @@ struct MobileOnboarding: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .tint(Theme.accent)
-        .padding(16)
+        .toggleStyle(InkSwitch())
+        .padding(.vertical, 14)
         .accessibilityIdentifier("onboarding.icloud")
     }
 
@@ -193,9 +183,9 @@ struct MobileOnboarding: View {
                 Spacer(minLength: 12)
                 switch model.engineState {
                 case .ready:
-                    Image(systemName: "checkmark.circle.fill")
+                    Image(systemName: "checkmark")
                         .font(.title3)
-                        .foregroundStyle(Theme.positive)
+                        .foregroundStyle(Theme.text)
                         .accessibilityLabel(Text("Geladen", comment: "speech model: its files are downloaded"))
                 case .preparing:
                     ProgressView()
@@ -219,7 +209,7 @@ struct MobileOnboarding: View {
                 Text(message).font(.small).foregroundStyle(Theme.warning)
             }
         }
-        .padding(16)
+        .padding(.vertical, 14)
     }
 }
 #endif

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › App-Icon: the dictaphone on the app's icon. On the Mac in the colours you like, shown in the Dock while
+/// Settings › Allgemein › App-Icon: the dictaphone on the app's icon. On the Mac in the colours you like, shown in the Dock while
 /// the app runs; on iPhone and iPad one of the presets, each an icon of the app.
 struct AppIconSettings: View {
     @Environment(AppModel.self) private var model
@@ -96,7 +96,7 @@ private struct PresetButton: View {
                 .padding(3)
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(selected ? Color.accentColor : .clear, lineWidth: 2)
+                        .stroke(selected ? Theme.accent : .clear, lineWidth: 2)
                 )
                 Text(preset.title)
                     .font(.caption)
@@ -156,7 +156,7 @@ private struct SwatchRow: View {
                         .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 1))
                         .frame(width: 18, height: 18)
                         .padding(3)
-                        .overlay(Circle().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+                        .overlay(Circle().strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2))
                 }
                 .buttonStyle(.plain)
                 .help(swatch.name)

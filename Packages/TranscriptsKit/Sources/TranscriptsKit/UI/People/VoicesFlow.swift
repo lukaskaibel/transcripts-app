@@ -54,7 +54,8 @@ struct VoicesFlow: View {
     }
 
     private var flow: some View {
-        Group {
+        // Always there: nothing is asked before `begin`, and a panel without any content would never open.
+        ZStack(alignment: .top) {
             switch step {
             case .list: list
             case .question: if let current { question(current) }
@@ -135,42 +136,14 @@ struct VoicesFlow: View {
 
     private func answers(_ item: Item) -> some View {
         HStack(spacing: 10) {
-            Button { step = .picker } label: {
-                Text(item.guess == nil ? String(localized: "Name wählen", comment: "naming a voice: button that opens the list of people") : String(localized: "Jemand anderes", comment: "naming a voice: it is not the person the app guessed"))
-                    .fontWeight(.medium)
-                    .foregroundStyle(item.guess == nil ? Theme.onColor : Theme.text)
-                    .modifier(AnswerShape(fill: item.guess == nil ? Theme.accentFill : Theme.text.opacity(0.08)))
-            }
-            .accessibilityIdentifier("naming.other")
-            .debugFrame("naming.other")
+            AnswerButton(title: item.guess == nil ? String(localized: "Name wählen", comment: "naming a voice: button that opens the list of people") : String(localized: "Jemand anderes", comment: "naming a voice: it is not the person the app guessed"),
+                         id: "naming.other", isMain: item.guess == nil) { step = .picker }
             if let guess = item.guess {
-                Button { answer { model.assign(item.speaker, to: guess) } } label: {
-                    Text("Ja, das ist \(guess.firstName)", comment: "naming a voice: confirm the person the app guessed")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Theme.onColor)
-                        .modifier(AnswerShape(fill: Theme.accentFill))
+                AnswerButton(title: String(localized: "Ja, das ist \(guess.firstName)", comment: "naming a voice: confirm the person the app guessed"), id: "naming.yes", isMain: true) {
+                    answer { model.assign(item.speaker, to: guess) }
                 }
                 .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("naming.yes")
-                .debugFrame("naming.yes")
             }
-        }
-        .buttonStyle(PlainPressStyle())
-        .font(Platform.isMobile ? .callout : .system(size: 13.5))
-    }
-
-    private struct AnswerShape: ViewModifier {
-        var fill: Color
-
-        func body(content: Content) -> some View {
-            content
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity)
-                .frame(height: Platform.isMobile ? 50 : 34)
-                .background(Capsule().fill(fill))
-                .contentShape(Capsule())
         }
     }
 
@@ -217,11 +190,17 @@ struct VoicesFlow: View {
 
     private func row(_ speaker: MeetingSpeaker, in detail: MeetingDetail) -> some View {
         let guess = speaker.personId == nil ? detail.guesses(for: speaker).first?.name ?? speaker.suggestedName : nil
-        let name = guess.map { String(localized: "Vermutlich \($0)", comment: "a voice without a name in the list: whom the app thinks it is") } ?? detail.settledName(for: speaker.key)
+        let name = guess.map(probably) ?? detail.settledName(for: speaker.key)
+        let shortName = guess.map { probably($0.split(separator: " ").first.map(String.init) ?? $0) } ?? name
         return HStack(spacing: 12) {
             Avatar(kind: detail.avatarKind(for: speaker.key), size: Platform.isMobile ? 36 : 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(Platform.isMobile ? .body.weight(.medium) : .system(size: 14, weight: .medium)).lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text(name)
+                    Text(shortName)
+                }
+                .font(Platform.isMobile ? .body.weight(.medium) : .system(size: 14, weight: .medium))
+                .lineLimit(1)
                 Text(TimeFormat.duration(speaker.talkTime)).font(.small).foregroundStyle(Theme.textSecondary)
             }
             Spacer(minLength: 6)
@@ -229,13 +208,14 @@ struct VoicesFlow: View {
                 Button { review(speaker) } label: {
                     Image(systemName: "info.circle")
                         .font(.system(size: Platform.isMobile ? 19 : 15))
-                        .foregroundStyle(doubt.voices.isEmpty ? Theme.textTertiary : Theme.warning)
+                        .foregroundStyle(doubt.voices.isEmpty ? Theme.textTertiary : Theme.textSecondary)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PlainPressStyle())
                 .help(help(doubt))
                 .accessibilityLabel(help(doubt))
+                .accessibilityIdentifier("voices.review.\(speaker.key)")
                 .debugFrame("review.\(speaker.key)")
             }
             if speaker.needsReview {
@@ -243,21 +223,15 @@ struct VoicesFlow: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .debugFrame("voices.assign.\(speaker.key)")
             } else if !speaker.isMe {
-                Button { ask(speaker, in: detail) } label: {
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 28, height: 28)
-                        .background(Circle().fill(Theme.text.opacity(0.07)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PlainPressStyle())
-                .help("Klicken, um den Sprecher zu ändern")
-                .accessibilityLabel("Andere Person")
+                ChangeButton(help: String(localized: "Klicken, um den Sprecher zu ändern")) { ask(speaker, in: detail) }
                 .debugFrame("voices.change.\(speaker.key)")
             }
         }
         .frame(height: Platform.isMobile ? 60 : 48)
+    }
+
+    private func probably(_ name: String) -> String {
+        String(localized: "Vermutlich \(name)", comment: "a voice without a name in the list: whom the app thinks it is")
     }
 
     private func help(_ doubts: SpeakerDoubts) -> String {
@@ -267,22 +241,8 @@ struct VoicesFlow: View {
     }
 
     private var done: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "checkmark.circle").font(.system(size: 34, weight: .light)).foregroundStyle(Theme.text)
-            Text(named > 0 ? "Alle Stimmen haben einen Namen." : "Keine Stimme wartet auf einen Namen.")
-                .font(Platform.isMobile ? .headline : .system(size: 15, weight: .semibold))
-            Text("Die App erkennt die Stimmen jetzt auch in anderen Meetings und sortiert dort nach.")
-                .font(Platform.isMobile ? .subheadline : .ui)
-                .foregroundStyle(Theme.textSecondary)
-            Button("Fertig") { close() }
-                .buttonStyle(PrimaryButtonStyle())
-                .keyboardShortcut(.defaultAction)
-                .padding(.top, 6)
-                .accessibilityIdentifier("voices.done")
-        }
-        .multilineTextAlignment(.center)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity)
+        FlowDone(title: named > 0 ? String(localized: "Alle Stimmen haben einen Namen.") : String(localized: "Keine Stimme wartet auf einen Namen."),
+                 message: String(localized: "Die App erkennt die Stimmen jetzt auch in anderen Meetings und sortiert dort nach."), close: close)
     }
 
     // MARK: Playing

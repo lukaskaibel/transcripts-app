@@ -7,25 +7,12 @@ struct ICloudSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: Binding(get: { model.settings.iCloudSync }, set: { model.setICloudSync($0) })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Mit iCloud abgleichen")
-                    Text("Meetings, Personen und Stimmen auf all deinen Geräten: auf dem iPhone aufnehmen, auf dem Mac nachlesen. Sie liegen in deinem privaten iCloud, nur du hast Zugriff darauf.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .disabled(!model.iCloudAvailable)
-            .accessibilityIdentifier("settings.icloud")
+            Toggle("Mit iCloud abgleichen", isOn: Binding(get: { model.settings.iCloudSync }, set: { model.setICloudSync($0) }))
+                .disabled(!model.iCloudAvailable)
+                .accessibilityIdentifier("settings.icloud")
             if model.settings.iCloudSync {
-                Toggle(isOn: Binding(get: { model.settings.iCloudAudio }, set: { model.setICloudAudio($0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Aufnahmen mitnehmen")
-                        Text("Zum Nachhören und neu Transkribieren auf jedem Gerät. Belegt etwa 20 bis 60 MB iCloud-Speicher pro Stunde Meeting.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Toggle("Aufnahmen mitnehmen", isOn: Binding(get: { model.settings.iCloudAudio }, set: { model.setICloudAudio($0) }))
+                    .help("Zum Nachhören und neu Transkribieren auf jedem Gerät. Belegt etwa 20 bis 60 MB iCloud-Speicher pro Stunde Meeting.")
                 LabeledContent("Status") {
                     HStack(spacing: 10) {
                         status
@@ -34,11 +21,6 @@ struct ICloudSection: View {
                         }
                     }
                 }
-            } else if let note {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if model.iCloudAvailable {
                 Button("Aus iCloud löschen …", role: .destructive) { confirmDelete = true }
@@ -46,6 +28,8 @@ struct ICloudSection: View {
             }
         } header: {
             Text(verbatim: "iCloud")
+        } footer: {
+            Text(footer).fixedSize(horizontal: false, vertical: true)
         }
         .confirmationDialog("Alles aus iCloud löschen?", isPresented: $confirmDelete) {
             Button("Aus iCloud löschen", role: .destructive) {
@@ -56,7 +40,14 @@ struct ICloudSection: View {
         }
     }
 
-    /// Why sync is off, when it isn't the user's choice.
+    /// Why sync is off, when it isn't the user's choice; else what it does, or what the recordings take.
+    private var footer: String {
+        if !model.settings.iCloudSync, let note { return note }
+        return model.settings.iCloudSync && model.settings.iCloudAudio
+            ? String(localized: "Aufnahmen belegen etwa 20 bis 60 MB iCloud-Speicher pro Stunde Meeting.")
+            : String(localized: "Meetings, Personen und Stimmen auf all deinen Geräten, in deinem privaten iCloud.")
+    }
+
     private var note: String? {
         switch model.syncState {
         case .unavailable:

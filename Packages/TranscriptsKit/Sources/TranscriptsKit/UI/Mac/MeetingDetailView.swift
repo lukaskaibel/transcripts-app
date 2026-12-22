@@ -85,28 +85,16 @@ struct MeetingDetailView: View {
             }
             ToolbarItemGroup {
                 Menu {
-                    Button("Als Markdown kopieren", systemImage: "doc.on.doc") {
-                        model.copyToClipboard(model.markdown(for: detail), toast: String(localized: "Meeting kopiert", comment: "toast: the whole meeting was copied as Markdown"))
-                    }
-                    if detail.summary != nil {
-                        Button("Zusammenfassung kopieren", systemImage: "text.quote") {
-                            model.copyToClipboard(SummaryText.markdown(detail), toast: String(localized: "Zusammenfassung kopiert", comment: "toast"))
-                        }
-                    }
-                    Button("Transkript kopieren", systemImage: "text.alignleft") { model.copyTranscript(detail) }
-                    Button("Als Markdown sichern …", systemImage: "square.and.arrow.down") { model.exportMarkdown(detail) }
+                    Button(String(localized: "Meeting kopieren", comment: "menu: copy the whole meeting as text"), systemImage: "doc.on.doc") { model.copyMeeting(detail) }
+                    Button(String(localized: "Als Datei sichern …", comment: "menu: save the meeting as a file"), systemImage: "square.and.arrow.down") { model.exportMarkdown(detail) }
                 } label: {
-                    Label("Exportieren", systemImage: "square.and.arrow.up")
+                    Label("Teilen", systemImage: "square.and.arrow.up")
                 }
                 .menuIndicator(.hidden)
-                .help("Exportieren")
+                .help("Teilen")
                 .disabled(detail.segments.isEmpty)
                 Menu {
-                    if detail.speakersSettled, !detail.speakers.isEmpty {
-                        Button(String(localized: "Stimmen …", comment: "menu: everyone who spoke in the meeting, to name or change them"), systemImage: "person.wave.2") { showsVoices = true }
-                        Divider()
-                    }
-                    MeetingMenuItems(meetingId: detail.meeting.id) { deleting = true }
+                    MeetingMenuItems(meetingId: detail.meeting.id, offersCopy: false) { deleting = true }
                 } label: {
                     Label("Mehr", systemImage: "ellipsis")
                 }

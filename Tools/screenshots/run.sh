@@ -61,8 +61,8 @@ else
   send "select m-sync"
   send "snap 05-detail-dark"
   send "appearance light"
-  send "settings ai" 2
-  send "snapwindow settings 06-settings-ai"
+  send "settings summary" 2
+  send "snapwindow settings 06-settings-summary"
   send "live" 2
   send "snap 07-live"
   send "menubar" 1.5

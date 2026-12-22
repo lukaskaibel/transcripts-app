@@ -147,23 +147,6 @@ struct Chip<Content: View>: View {
     }
 }
 
-struct Keycap: View {
-    var text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.tiny)
-            .foregroundStyle(Theme.textSecondary)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 20, minHeight: 20)
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Theme.keycapBorder, lineWidth: 1))
-    }
-}
-
 /// Square icon button used in headers.
 struct IconButton: View {
     var systemName: String
@@ -294,23 +277,6 @@ struct LevelBars: View {
         .frame(height: height, alignment: .bottom)
         .animation(.easeOut(duration: 0.12), value: level)
         .accessibilityHidden(true)
-    }
-}
-
-/// Three bars that show how well the app knows a voice.
-struct VoiceQualityBars: View {
-    var quality: Int
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(1...3, id: \.self) { step in
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(quality >= step ? Theme.textBody : Theme.barOff)
-                    .frame(width: 3, height: CGFloat(2 + step * 3))
-            }
-        }
-        .frame(width: 14, height: 12, alignment: .bottom)
-        .accessibilityLabel([String(localized: "Kein Stimmprofil"), String(localized: "Schwaches Stimmprofil"), String(localized: "Mittleres Stimmprofil"), String(localized: "Gutes Stimmprofil")][max(0, min(quality, 3))])
     }
 }
 
@@ -505,48 +471,3 @@ struct WindowReader: NSViewRepresentable {
     }
 }
 #endif
-
-/// Buttons in a row that wrap onto the next line when the screen is narrow.
-struct FlowRow<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        FlowLayout(spacing: 8) { content }
-    }
-}
-
-struct FlowLayout: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                y += line + spacing
-                x = 0
-                line = 0
-            }
-            x += size.width + spacing
-            line = max(line, size.height)
-            widest = max(widest, x - spacing)
-        }
-        return CGSize(width: min(widest, width), height: y + line)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                y += line + spacing
-                x = bounds.minX
-                line = 0
-            }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            line = max(line, size.height)
-        }
-    }
-}

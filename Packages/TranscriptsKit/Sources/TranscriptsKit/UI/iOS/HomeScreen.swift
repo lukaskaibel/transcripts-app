@@ -221,9 +221,7 @@ struct UpcomingSheet: View {
     var body: some View {
         ScrollView {
             UpcomingPopover(meeting: meeting) { dismiss() }
-                .padding(.horizontal, 6)
-                .padding(.top, 14)
-                .padding(.bottom, 8)
+                .padding(.top, 10)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)

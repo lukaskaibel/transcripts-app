@@ -56,26 +56,22 @@ public final class AppModel {
     }
 
     public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-        case general, recording, transcription, ai, voices, icon
+        case general, meetings, recognition, summary
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .general: String(localized: "Allgemein")
-            case .recording: String(localized: "Aufnahme", comment: "settings tab: recording")
-            case .transcription: String(localized: "Transkription")
-            case .ai: String(localized: "KI")
-            case .voices: String(localized: "Stimmen", comment: "settings tab: people's voices")
-            case .icon: String(localized: "App-Icon")
+            case .meetings: String(localized: "Meetings")
+            case .recognition: String(localized: "Erkennung", comment: "settings tab: how speech and voices are recognized")
+            case .summary: String(localized: "Zusammenfassung")
             }
         }
         public var systemImage: String {
             switch self {
-            case .general: "slider.horizontal.3"
-            case .recording: "mic"
-            case .transcription: "waveform"
-            case .ai: "sparkle"
-            case .voices: "person.2"
-            case .icon: "paintpalette"
+            case .general: "gearshape"
+            case .meetings: "record.circle"
+            case .recognition: "waveform"
+            case .summary: "text.quote"
             }
         }
     }
@@ -181,7 +177,8 @@ public final class AppModel {
     /// Where "Zurück" leads from a meeting that was opened from the people.
     public internal(set) var backSection: Section?
     public var overlay: Overlay?
-    /// A person whose sheet should open (from a voice that sounds like them, or the debug remote).
+    /// The person whose page is open. On the Mac it lies over the people, and a meeting opened from it leads back to it;
+    /// iPhone and iPad take it as a request and keep the page in their own navigation.
     public var openPersonId: String?
     /// A transcript line to scroll to and highlight, for search results.
     public var focusedSegmentId: Int64?
@@ -375,6 +372,7 @@ public final class AppModel {
     public func select(_ meetingId: String?) {
         if meetingId == nil {
             backSection = nil
+            openPersonId = nil
         } else if section != .meetings {
             backSection = section
         }
@@ -388,9 +386,16 @@ public final class AppModel {
     public func show(_ section: Section) {
         guard section != .meetings else { return select(nil) }
         backSection = nil
+        openPersonId = nil
         showsLive = false
         self.section = section
         requestNavigation(.section(section))
+    }
+
+    /// Opens a person's page, from wherever the user is.
+    public func open(person personId: String) {
+        if !Platform.isMobile, section != .people || showsLive { show(.people) }
+        openPersonId = personId
     }
 
     private func requestNavigation(_ request: NavigationRequest) {
@@ -399,9 +404,12 @@ public final class AppModel {
         navigationRequestCount += 1
     }
 
-    /// From a meeting back to where it was opened, and from the people back to the start page.
+    /// From a meeting back to where it was opened, from a person to the people, and from the people to the start page.
     public func goBack() {
-        guard section == .meetings else { return select(nil) }
+        guard section == .meetings else {
+            if openPersonId != nil { openPersonId = nil } else { select(nil) }
+            return
+        }
         let target = backSection
         backSection = nil
         selectedMeetingId = nil

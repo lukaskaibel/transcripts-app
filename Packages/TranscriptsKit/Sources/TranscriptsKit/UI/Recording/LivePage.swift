@@ -380,8 +380,8 @@ struct LiveSoFarView: View {
     @ViewBuilder
     private var summary: some View {
         if !model.summaryProviderReady {
-            hint(String(localized: "Für eine laufende Zusammenfassung brauchst du ein KI-Modell. Richte es in den Einstellungen unter KI ein.")) {
-                Button("Einrichten …") { model.request(.settings(.ai)) }
+            hint(String(localized: "Für eine laufende Zusammenfassung brauchst du ein KI-Modell. Richte es in den Einstellungen unter Zusammenfassung ein.")) {
+                Button("Einrichten …") { model.request(.settings(.summary)) }
             }
         } else if !model.settings.liveSummary {
             hint(String(localized: "Das Modell kann das Gespräch alle anderthalb Minuten zusammenfassen.", comment: "live page: what the live summary does, over the button that turns it on")) {
